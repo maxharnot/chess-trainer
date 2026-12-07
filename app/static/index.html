@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trener szachowy</title>
+<link rel="stylesheet" href="/static/vendor/chessground.base.css">
+<link rel="stylesheet" href="/static/vendor/chessground.brown.css">
+<link rel="stylesheet" href="/static/vendor/chessground.cburnett.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Trener <span>· maxharnot</span></div>
+  <nav id="nav">
+    <a href="#dzis" data-v="dzis">Dziś</a>
+    <a href="#zadania" data-v="zadania">Zadania</a>
+    <a href="#dogrywka" data-v="dogrywka">Dogrywka</a>
+    <a href="#postepy" data-v="postepy">Postępy</a>
+    <a href="#ustawienia" data-v="ustawienia">Ustawienia</a>
+  </nav>
+  <div class="streak" id="streakTop" title="Seria dni z wykonanym planem"></div>
+</header>
+
+<main>
+<!-- DZIŚ -->
+<section id="v-dzis" class="view">
+  <div class="hero">
+    <div>
+      <h1 id="heroTitle">Plan na dziś</h1>
+      <p class="lead" id="heroLead"></p>
+      <div class="goals">
+        <div class="goal"><div class="gl"><span>Zadania z twoich błędów</span><b id="gP"></b></div><div class="bar"><i id="gPb"></i></div></div>
+        <div class="goal"><div class="gl"><span>Dogrywki wygranych pozycji</span><b id="gC"></b></div><div class="bar"><i id="gCb"></i></div></div>
+      </div>
+      <button class="primary big" id="startPlan">Zacznij trening</button>
+    </div>
+    <div class="flame">
+      <svg viewBox="0 0 120 150" width="120" height="150" aria-hidden="true"><path d="M60 8C70 40 100 55 100 95a40 40 0 0 1-80 0c0-22 12-34 20-44 2 14 8 22 16 26C50 55 52 30 60 8z" fill="var(--acc)"/><path d="M60 70c6 14 20 20 20 38a20 20 0 0 1-40 0c0-12 8-18 12-24 2 8 5 10 8 12-1-10 0-18 0-26z" fill="var(--acc2)"/></svg>
+      <div class="sn" id="streakN">0</div>
+      <div class="sl">dni z rzędu</div>
+      <div class="week" id="week"></div>
+      <div class="best" id="bestStreak"></div>
+    </div>
+  </div>
+  <div class="cards">
+    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueC"></span> dogrywek</p></div>
+    <div class="card"><h3>Opanowane zadania</h3><p class="num" id="learned">–</p><p class="muted">z <span id="ptotal"></span> (rozwiązane poprawnie min. 3 razy z rzędu)</p></div>
+    <div class="card"><h3>Synchronizacja z chess.com</h3><p id="syncMsg" class="muted">–</p><button id="syncBtn">Pobierz nowe partie</button></div>
+  </div>
+</section>
+
+<!-- ZADANIA -->
+<section id="v-zadania" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="pBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <div class="row between"><span class="tag" id="pTag"></span><select id="pKind"><option value="">Wszystkie</option><option value="blunder">Nie podstaw</option><option value="punish">Ukarz błąd rywala</option></select></div>
+      <h2 id="pTurn"></h2>
+      <p class="muted" id="pMeta"></p>
+      <div class="msg" id="pMsg"></div>
+      <div id="pEx" class="ex" hidden></div>
+      <div class="row wrap">
+        <button id="pHint">Podpowiedź</button>
+        <button id="pShow">Pokaż rozwiązanie</button>
+        <button id="pPlay" hidden>Graj dalej z silnikiem</button>
+        <button class="primary" id="pNext">Następne →</button>
+      </div>
+      <p class="muted small" id="pBox"></p>
+    </aside>
+  </div>
+</section>
+
+<!-- DOGRYWKA -->
+<section id="v-dogrywka" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap">
+      <div class="clock" id="cClock" hidden></div>
+      <div id="cBoard" class="cg-wrap"></div>
+    </div>
+    <aside class="panel">
+      <span class="tag" id="cTag">Dograj wygraną</span>
+      <h2 id="cTitle"></h2>
+      <p class="muted" id="cMeta"></p>
+      <div class="evalbar"><i id="cEvalBar"></i><span id="cEval"></span></div>
+      <div class="msg" id="cMsg"></div>
+      <div class="row wrap">
+        <label>Obrońca <select id="cElo"><option value="0">Stockfish – pełna siła</option><option value="2200">ok. 2200</option><option value="1800">ok. 1800</option><option value="1500">ok. 1500</option></select></label>
+        <label>Zegar <select id="cTime"><option value="0">bez zegara</option><option value="60+1">1 min + 1 s</option><option value="120+1">2 min + 1 s</option><option value="180+2">3 min + 2 s</option></select></label>
+      </div>
+      <div class="row wrap">
+        <button id="cRestart">Zacznij od nowa</button>
+        <button id="cBest" hidden>Pokaż, co było lepsze</button>
+        <button class="primary" id="cNext">Następna pozycja →</button>
+      </div>
+      <ol class="moves" id="cMoves"></ol>
+      <p class="muted small">Wygrywasz, gdy dasz mata albo utrzymasz przewagę min. +8 przez 3 ruchy (silnik by się poddał). Przegrywasz, gdy przewaga spadnie poniżej +1,5, padnie remis albo skończy się czas.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- POSTĘPY -->
+<section id="v-postepy" class="view" hidden>
+  <h1>Postępy</h1>
+  <div class="cards" id="kpis"></div>
+  <div class="charts">
+    <div class="chart"><h3>Blundery na partię (tygodniowo)</h3><p class="muted small">Im mniej, tym lepiej.</p><div class="fig" id="ch1"></div></div>
+    <div class="chart"><h3>Porażki z wygranej pozycji</h3><p class="muted small">Odsetek porażek, w których miałeś ≥80% szans.</p><div class="fig" id="ch2"></div></div>
+    <div class="chart"><h3>Ranking</h3><p class="muted small">Ostatni ranking w tygodniu: <span class="lg b1">bullet</span> <span class="lg b2">blitz</span></p><div class="fig" id="ch3"></div></div>
+  </div>
+</section>
+
+<!-- USTAWIENIA -->
+<section id="v-ustawienia" class="view" hidden>
+  <h1>Ustawienia</h1>
+  <form id="setForm" class="panel narrow">
+    <label>Minut treningu dziennie<input type="number" min="5" max="120" step="5" id="sMin"></label>
+    <label>Nick na chess.com<input type="text" id="sUser"></label>
+    <button class="primary" type="submit">Zapisz</button>
+    <p class="muted small" id="sMsg"></p>
+  </form>
+</section>
+</main>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

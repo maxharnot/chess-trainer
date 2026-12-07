@@ -1,0 +1,291 @@
+import { Chessground } from '/static/vendor/chessground.js';
+import { Chess } from '/static/vendor/chess.js';
+
+const $ = id => document.getElementById(id);
+const api = async (url, body) => {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  return r.json();
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tcName = tc => ({ '120+1': 'bullet 2+1', '180+2': 'blitz 3+2', '60': 'bullet 1+0', '180': 'blitz 3+0', '600': 'rapid 10+0' }[tc] || tc || '');
+const dateOf = t => t ? new Date(t * 1000).toLocaleDateString('pl-PL') : '';
+
+function dests(ch) {
+  const m = new Map();
+  for (const mv of ch.moves({ verbose: true })) { if (!m.has(mv.from)) m.set(mv.from, []); m.get(mv.from).push(mv.to); }
+  return m;
+}
+const colorName = c => c === 'w' ? 'white' : 'black';
+
+/* ---------------- views ---------------- */
+const views = ['dzis', 'zadania', 'dogrywka', 'postepy', 'ustawienia'];
+function show() {
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
+  for (const x of views) $('v-' + x).hidden = x !== v;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  if (v === 'dzis') loadToday();
+  if (v === 'zadania' && !P.cur) nextPuzzle();
+  if (v === 'dogrywka' && !C.cur) nextConv();
+  if (v === 'postepy') loadStats();
+  if (v === 'ustawienia') loadSettings();
+}
+window.addEventListener('hashchange', show);
+
+/* ---------------- today ---------------- */
+let T = null;
+async function loadToday() {
+  T = await api('/api/today');
+  const g = T.goal, d = T.done;
+  $('gP').textContent = `${Math.min(d.puzzles, g.puzzles)} / ${g.puzzles}`;
+  $('gPb').style.width = Math.min(100, 100 * d.puzzles / g.puzzles) + '%';
+  $('gC').textContent = g.conversions ? `${Math.min(d.conversions, g.conversions)} / ${g.conversions}` : '–';
+  $('gCb').style.width = g.conversions ? Math.min(100, 100 * d.conversions / g.conversions) + '%' : '0';
+  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions;
+  $('heroTitle').textContent = met ? 'Plan na dziś wykonany' : 'Plan na dziś';
+  $('heroLead').textContent = met ? 'Seria utrzymana. Możesz trenować dalej, każde zadanie się liczy.' :
+    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, potem dogranie jednej pozycji, którą przegrałeś z wygranej.`;
+  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions ? 'Kontynuuj' : 'Zacznij trening');
+  $('streakN').textContent = T.streak;
+  $('streakTop').textContent = `Seria: ${T.streak} ${T.streak === 1 ? 'dzień' : 'dni'}`;
+  $('bestStreak').textContent = `Rekord: ${T.best_streak}`;
+  $('week').innerHTML = T.week.map(w => `<span class="${w.met ? 'met' : ''}" title="${esc(w.day)}: ${w.count}">${'PWŚCPSN'[(new Date(w.day).getDay() + 6) % 7]}</span>`).join('');
+  $('dueP').textContent = T.due.puzzles; $('dueC').textContent = T.due.conversions;
+  $('learned').textContent = T.puzzles_learned; $('ptotal').textContent = T.puzzles_total;
+  syncText(T.sync, T.last_sync);
+}
+function syncText(s, last) {
+  let t = s.msg || '';
+  if (s.state === 'analyse' || s.state === 'mine') t = `${s.msg} (w tle)`;
+  if (s.state === 'idle') t = last ? `Ostatnio: ${last.replace('T', ' ')}` : 'Jeszcze nie synchronizowano.';
+  $('syncMsg').textContent = t;
+}
+$('syncBtn').onclick = async () => { await api('/api/sync', {}); pollSync(); };
+async function pollSync() {
+  const t = await api('/api/today'); syncText(t.sync, t.last_sync);
+  if (t.sync.state !== 'idle' && t.sync.state !== 'error') setTimeout(pollSync, 3000);
+}
+let planMode = false;
+$('startPlan').onclick = () => {
+  planMode = true;
+  if (T && T.done.puzzles >= T.goal.puzzles && T.done.conversions < T.goal.conversions) location.hash = 'dogrywka';
+  else location.hash = 'zadania';
+};
+
+/* ---------------- puzzles ---------------- */
+const P = { cur: null, ch: null, tries: 0, done: false, cg: null };
+P.cg = Chessground($('pBoard'), { movable: { free: false, showDests: true }, draggable: { showGhost: true }, animation: { duration: 200 } });
+async function nextPuzzle() {
+  const skip = P.cur ? P.cur.id : '';
+  const kind = $('pKind').value;
+  const p = await api(`/api/puzzle/next?skip=${encodeURIComponent(skip)}&kind=${kind}`);
+  if (!p) { $('pTurn').textContent = 'Brak zadań'; return; }
+  P.cur = p; P.ch = new Chess(p.fen); P.tries = 0; P.done = false;
+  const side = P.ch.turn();
+  P.cg.set({ fen: p.fen, orientation: colorName(side), turnColor: colorName(side), lastMove: undefined, check: P.ch.inCheck(),
+    movable: { color: colorName(side), dests: dests(P.ch), events: { after: onPuzzleMove } }, highlight: { custom: new Map() } });
+  P.cg.setAutoShapes([]);
+  $('pTag').textContent = p.kind === 'punish' ? 'Ukarz błąd rywala' : 'Nie podstaw';
+  $('pTurn').textContent = (side === 'w' ? 'Białe' : 'Czarne') + ' grają';
+  const g = p.game || {};
+  $('pMeta').textContent = `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'} (${g.opp_rating || '?'})` + (p.extra ? ' · dodatkowe (nic nie czeka na powtórkę)' : '');
+  $('pMsg').textContent = 'Znajdź najlepszy ruch.';
+  $('pEx').hidden = true; $('pPlay').hidden = true;
+  $('pBox').textContent = p.seen ? `Widziane ${p.seen}×, poprawnie ${p.correct}×.` : 'Nowe zadanie.';
+}
+function onPuzzleMove(orig, dest) {
+  if (P.done) return;
+  const piece = P.ch.get(orig);
+  const promo = piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1') ? 'q' : '';
+  const uci = orig + dest + promo;
+  P.tries++;
+  const best = P.cur.best_uci;
+  if (uci.slice(0, 4) === best.slice(0, 4)) {
+    P.ch.move({ from: orig, to: dest, promotion: best[4] || 'q' });
+    P.cg.set({ fen: P.ch.fen(), highlight: { custom: new Map([[dest, 'good']]) }, movable: { color: undefined } });
+    $('pMsg').innerHTML = '<b class="ok">Dobrze!</b>' + (P.tries > 1 ? ` (za ${P.tries}. razem)` : '');
+    finishPuzzle(P.tries === 1);
+  } else {
+    $('pMsg').innerHTML = '<b class="bad">Nie ten ruch.</b> Spróbuj jeszcze raz.';
+    P.cg.set({ highlight: { custom: new Map([[orig, 'wrong'], [dest, 'wrong']]) } });
+    setTimeout(() => { if (!P.done) P.cg.set({ fen: P.ch.fen(), movable: { color: colorName(P.ch.turn()), dests: dests(P.ch) } }); }, 450);
+  }
+}
+async function finishPuzzle(ok) {
+  P.done = true;
+  const r = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/answer`, { ok });
+  const ex = $('pEx'); ex.innerHTML = '';
+  for (const t of P.cur.ex) { const q = document.createElement('p'); q.textContent = t; ex.appendChild(q); }
+  const l = document.createElement('p'); l.innerHTML = 'Linia silnika: <code></code>'; l.querySelector('code').textContent = P.cur.pv; ex.appendChild(l);
+  if (P.cur.game && /^https:\/\//.test(P.cur.game.link || '')) {
+    const a = document.createElement('a'); a.href = P.cur.game.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Otwórz partię na chess.com'; ex.appendChild(a);
+  }
+  ex.hidden = false; $('pPlay').hidden = false;
+  $('pBox').textContent = ok ? `Następna powtórka: ${r.due}.` : 'Wróci jeszcze dziś, a potem w kolejnych dniach.';
+  if (planMode && T) { T.done.puzzles++; if (T.done.puzzles === T.goal.puzzles) $('pMsg').innerHTML += ' <br>Cel zadań na dziś zrobiony. Czas na dogrywkę →'; }
+}
+$('pHint').onclick = () => {
+  if (P.done || !P.cur) return;
+  const h = P.cur.ex.filter(x => !x.startsWith('Rozwiązanie') && !x.startsWith('W partii'));
+  $('pMsg').textContent = h.length ? h.join(' ') : 'Sprawdź wszystkie szachy, bicia i ataki.';
+  const from = P.cur.best_uci.slice(0, 2);
+  P.cg.set({ highlight: { custom: new Map([[from, 'good']]) } });
+  P.tries = Math.max(P.tries, 1); // a hint means it no longer counts as first try
+};
+$('pShow').onclick = () => {
+  if (P.done || !P.cur) return;
+  const b = P.cur.best_uci; P.ch.move({ from: b.slice(0, 2), to: b.slice(2, 4), promotion: b[4] || 'q' });
+  P.cg.set({ fen: P.ch.fen(), lastMove: [b.slice(0, 2), b.slice(2, 4)], movable: { color: undefined } });
+  $('pMsg').textContent = 'Rozwiązanie:'; finishPuzzle(false);
+};
+$('pNext').onclick = () => {
+  if (planMode && T && T.done.puzzles >= T.goal.puzzles && T.done.conversions < T.goal.conversions) { location.hash = 'dogrywka'; return; }
+  nextPuzzle();
+};
+$('pKind').onchange = () => { P.cur = null; nextPuzzle(); };
+$('pPlay').onclick = () => { startGame({ fen: P.cur.fen, free: true, title: 'Trening z pozycji zadania', meta: 'Grasz dalej z pozycji zadania przeciw Stockfishowi. Wynik się nie zapisuje.' }); location.hash = 'dogrywka'; };
+
+/* ---------------- conversion (play vs engine) ---------------- */
+const C = { cur: null, ch: null, me: 'w', over: false, good: 0, prevFen: null, clock: null, timer: null, free: false, startFen: null };
+C.cg = Chessground($('cBoard'), { movable: { free: false, showDests: true }, animation: { duration: 200 } });
+async function nextConv() {
+  const c = await api(`/api/conversion/next?skip=${encodeURIComponent(C.cur ? C.cur.id : '')}`);
+  if (!c) { $('cTitle').textContent = 'Brak pozycji do dogrania'; return; }
+  const g = c.game || {};
+  const how = { 'na czas': 'przegrałeś na czas', 'remis': 'skończyło się remisem', 'błąd': 'przegrałeś po błędzie' }[c.how_lost] || 'nie wygrałeś';
+  startGame({ fen: c.fen, conv: c, title: `Dograj do wygranej (+${(c.eval_cp / 100).toFixed(1)})`,
+    meta: `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'}: w partii ${how}.` + (c.extra ? ' Dodatkowa pozycja.' : '') });
+}
+function startGame({ fen, conv = null, free = false, title, meta }) {
+  clearInterval(C.timer);
+  C.cur = conv || C.cur; C.free = free; C.conv = conv; C.startFen = fen;
+  C.ch = new Chess(fen); C.me = C.ch.turn(); C.over = false; C.good = 0; C.prevFen = null; C.moves = [];
+  $('cTitle').textContent = title; $('cMeta').textContent = meta; $('cTag').textContent = free ? 'Trening swobodny' : 'Dograj wygraną';
+  $('cMsg').textContent = 'Twój ruch.'; $('cBest').hidden = true; $('cMoves').innerHTML = '';
+  C.cg.set({ fen, orientation: colorName(C.me), turnColor: colorName(C.me), lastMove: undefined, check: C.ch.inCheck(),
+    movable: { color: colorName(C.me), dests: dests(C.ch), events: { after: onConvMove } }, highlight: { custom: new Map() } });
+  const tc = $('cTime').value;
+  if (tc !== '0') { const [b, i] = tc.split('+').map(Number); C.clock = { left: b * 1000, inc: i * 1000, last: Date.now() }; $('cClock').hidden = false; tick(); C.timer = setInterval(tick, 200); }
+  else { C.clock = null; $('cClock').hidden = true; }
+  evalNow();
+}
+function tick() {
+  if (!C.clock || C.over) return;
+  const mine = C.ch.turn() === C.me; const now = Date.now();
+  if (mine) C.clock.left -= now - C.clock.last;
+  C.clock.last = now;
+  const s = Math.max(0, C.clock.left) / 1000;
+  $('cClock').textContent = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${s < 10 ? '.' + Math.floor((s * 10) % 10) : ''}`;
+  $('cClock').classList.toggle('low', s < 10);
+  if (C.clock.left <= 0) endGame(false, 'Skończył się czas.');
+}
+async function evalNow() {
+  const e = await api('/api/engine/eval', { fen: C.ch.fen(), pov: C.me });
+  showEval(e); return e;
+}
+function showEval(e) {
+  const cp = e.mate != null ? (e.mate > 0 ? 2000 : -2000) : e.cp;
+  const pct = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, cp)))) - 1);
+  $('cEvalBar').style.width = pct + '%';
+  $('cEval').textContent = e.mate != null ? (e.mate > 0 ? `mat w ${e.mate}` : `mat w ${-e.mate} dla rywala`) : (e.cp / 100 >= 0 ? '+' : '') + (e.cp / 100).toFixed(1);
+}
+function addMove(san) { const li = document.createElement('li'); li.textContent = san; $('cMoves').appendChild(li); }
+async function onConvMove(orig, dest) {
+  if (C.over) return;
+  const piece = C.ch.get(orig);
+  const promo = piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1') ? 'q' : undefined;
+  C.prevFen = C.ch.fen();
+  const mv = C.ch.move({ from: orig, to: dest, promotion: promo });
+  if (C.clock) C.clock.left += C.clock.inc;
+  addMove(mv.san);
+  C.cg.set({ fen: C.ch.fen(), turnColor: colorName(C.ch.turn()), movable: { color: undefined }, check: C.ch.inCheck() });
+  if (C.ch.isCheckmate()) return endGame(true, 'Mat! Wygrana dograna.');
+  if (C.ch.isDraw() || C.ch.isStalemate()) return endGame(false, 'Remis. Przewaga przepadła.');
+  const e = await evalNow();
+  if (!C.free) {
+    const cp = e.mate != null ? (e.mate > 0 ? 10000 : -10000) : e.cp;
+    if (cp < 150) { $('cBest').hidden = false; return endGame(false, 'Przewaga przepadła po tym ruchu.'); }
+    C.good = cp >= 800 ? C.good + 1 : 0;
+    if (C.good >= 3) return endGame(true, 'Przewaga ponad +8 utrzymana. Silnik by się poddał, wygrana dograna!');
+  }
+  const elo = +$('cElo').value;
+  const r = await api('/api/engine/move', { fen: C.ch.fen(), elo: elo || null, movetime: 0.4 });
+  if (C.over || r.gameover) return;
+  C.ch.move({ from: r.uci.slice(0, 2), to: r.uci.slice(2, 4), promotion: r.uci[4] });
+  addMove(r.san);
+  if (C.clock) C.clock.last = Date.now();
+  C.cg.set({ fen: C.ch.fen(), lastMove: [r.uci.slice(0, 2), r.uci.slice(2, 4)], turnColor: colorName(C.ch.turn()), check: C.ch.inCheck(),
+    movable: { color: colorName(C.me), dests: dests(C.ch) } });
+  if (C.ch.isCheckmate()) return endGame(false, 'Dostałeś mata.');
+  if (C.ch.isDraw() || C.ch.isStalemate()) return endGame(false, 'Remis.');
+  $('cMsg').textContent = 'Twój ruch.';
+}
+async function endGame(won, msg) {
+  if (C.over) return; C.over = true; clearInterval(C.timer);
+  C.cg.set({ movable: { color: undefined } });
+  $('cMsg').innerHTML = `<b class="${won ? 'ok' : 'bad'}">${won ? 'Wygrana!' : 'Nie tym razem.'}</b> ${esc(msg)}`;
+  if (!C.free && C.conv) {
+    const r = await api(`/api/conversion/${encodeURIComponent(C.conv.id)}/result`, { won, detail: { moves: C.ch.history().length, elo: +$('cElo').value, clock: $('cTime').value } });
+    $('cMsg').innerHTML += won ? `<br><span class="muted small">Pozycja wróci ${esc(r.due)}.</span>` : '<br><span class="muted small">Wróci jutro. Spróbuj od nowa albo sprawdź lepszy ruch.</span>';
+  }
+}
+$('cBest').onclick = async () => {
+  if (!C.prevFen) return;
+  const e = await api('/api/engine/eval', { fen: C.prevFen, pov: C.me, nodes: 400000 });
+  if (e.best) {
+    C.cg.setAutoShapes([{ orig: e.best.slice(0, 2), dest: e.best.slice(2, 4), brush: 'green' }]);
+    $('cMsg').innerHTML += `<br>Lepiej było zagrać <b>${esc(e.best_san)}</b> (strzałka na planszy, w pozycji przed twoim ruchem).`;
+    C.cg.set({ fen: C.prevFen });
+  }
+};
+$('cRestart').onclick = () => startGame({ fen: C.startFen, conv: C.conv, free: C.free, title: $('cTitle').textContent, meta: $('cMeta').textContent });
+$('cNext').onclick = () => nextConv();
+
+/* ---------------- progress ---------------- */
+function line(el, series, opts = {}) {
+  const draw = () => {
+    const W = el.clientWidth, H = el.clientHeight, pad = { l: 36, r: 10, t: 10, b: 24 };
+    const all = series.flatMap(s => s.values.filter(v => v != null));
+    if (!all.length) { el.innerHTML = '<p class="muted">Brak danych.</p>'; return; }
+    let lo = opts.min ?? Math.min(...all), hi = Math.max(...all); if (hi === lo) hi = lo + 1;
+    const n = series[0].values.length, x = i => pad.l + (W - pad.l - pad.r) * (n > 1 ? i / (n - 1) : 0.5), y = v => pad.t + (H - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
+    let s = `<svg viewBox="0 0 ${W} ${H}">`;
+    for (const t of [lo, (lo + hi) / 2, hi]) s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${pad.l - 6}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="var(--mute)">${Math.round(t * 100) / 100}${opts.unit || ''}</text>`;
+    const labels = opts.labels || [];
+    [0, n - 1].forEach(i => labels[i] && (s += `<text x="${x(i)}" y="${H - 6}" text-anchor="${i ? 'end' : 'start'}" font-size="11" fill="var(--mute)">${esc(labels[i])}</text>`));
+    for (const se of series) {
+      let d = '', pen = false;
+      se.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i) + ' ' + y(v) + ' '; pen = true; });
+      s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      se.values.forEach((v, i) => v != null && (s += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${se.color}"/>`));
+    }
+    el.innerHTML = s + '</svg>';
+  };
+  draw(); new ResizeObserver(draw).observe(el);
+}
+async function loadStats() {
+  const s = await api('/api/stats'); const w = s.weeks;
+  const labels = w.map(x => x.week.slice(5));
+  const last4 = w.slice(-4), prev4 = w.slice(-8, -4);
+  const avg = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; };
+  const b1 = avg(last4, 'bpg'), b0 = avg(prev4, 'bpg'), l1 = avg(last4, 'lw_share'), l0 = avg(prev4, 'lw_share');
+  const diff = (a, b, unit, dec = 2) => a == null || b == null ? '' : `<p class="muted small">${a <= b ? '↓' : '↑'} vs poprzednie 4 tyg.: ${b.toFixed(dec)}${unit}</p>`;
+  $('kpis').innerHTML = `
+    <div class="card"><h3>Blundery na partię</h3><p class="num">${b1 != null ? b1.toFixed(2) : '–'}</p>${diff(b1, b0, '')}</div>
+    <div class="card"><h3>Porażki z wygranej</h3><p class="num">${l1 != null ? Math.round(l1) + '%' : '–'}</p>${diff(l1, l0, '%', 0)}</div>
+    <div class="card"><h3>Zadania (7 dni)</h3><p class="num">${s.puzzles7.n ? Math.round(100 * s.puzzles7.ok / s.puzzles7.n) + '%' : '–'}</p><p class="muted small">${s.puzzles7.n} prób, od razu dobrze</p></div>
+    <div class="card"><h3>Dogrywki (7 dni)</h3><p class="num">${s.conv7.ok}/${s.conv7.n}</p><p class="muted small">wygranych prób</p></div>`;
+  line($('ch1'), [{ values: w.map(x => x.bpg), color: 'var(--acc)' }], { labels, min: 0 });
+  line($('ch2'), [{ values: w.map(x => x.lw_share), color: 'var(--bad)' }], { labels, min: 0, unit: '%' });
+  line($('ch3'), [{ values: w.map(x => x.bullet), color: 'var(--acc)' }, { values: w.map(x => x.blitz), color: '#3b82c4' }], { labels });
+}
+
+/* ---------------- settings ---------------- */
+async function loadSettings() { const s = await api('/api/settings'); $('sMin').value = s.daily_minutes; $('sUser').value = s.username; }
+$('setForm').onsubmit = async e => {
+  e.preventDefault();
+  await api('/api/settings', { daily_minutes: $('sMin').value, username: $('sUser').value.trim() });
+  $('sMsg').textContent = 'Zapisano.';
+};
+
+show();
+if (!location.hash) loadToday();
