@@ -96,6 +96,47 @@ def analyse_game(row):
     db.exec_("UPDATE games SET evals=?, analyzed=1, blunders=?, max_wp=?, lost_winning=? WHERE id=?",
              (json.dumps(evals), blunders, maxwp, lw, row["id"]))
 
+def _only_move(eng, b, nodes):
+    """Best move if it is clearly the move to play (only good move, a mate, or a tactical follow-up)."""
+    infos = eng.analyse(b, chess.engine.Limit(nodes=nodes), multipv=2)
+    if len(infos) < 2 or "pv" not in infos[0]:
+        return None  # a single legal move is not a real choice
+    s1, m1 = score_cp(infos[0]["score"].pov(b.turn))
+    s2, _ = score_cp(infos[1]["score"].pov(b.turn))
+    bm = infos[0]["pv"][0]
+    gap = wp(s1) - wp(s2)
+    tactical = b.is_capture(bm) or b.gives_check(bm)
+    if (m1 is not None and m1 > 0) or gap >= 20 or (tactical and wp(s1) >= 60):
+        return bm
+    return None
+
+def extend_line(fen, best_uci, nodes=600000, max_user=4):
+    """Solution line starting with best_uci: user and opponent moves alternate, ends on a user move.
+    The opponent plays Stockfish's best defence; the line continues while the user's move stays forced."""
+    eng = bg_engine()
+    b = chess.Board(fen); line = [best_uci]; b.push(chess.Move.from_uci(best_uci)); n = 1
+    while not b.is_game_over():
+        info = eng.analyse(b, chess.engine.Limit(nodes=nodes))
+        s, m = score_cp(info["score"].pov(not b.turn))
+        if n >= max_user and not (m is not None and m > 0 and n < 6):
+            break
+        pv = info.get("pv")
+        if not pv: break
+        opp = pv[0]; b.push(opp)
+        if b.is_game_over(): break
+        u = _only_move(eng, b, nodes)
+        if u is None: break
+        line += [opp.uci(), u.uci()]; b.push(u); n += 1
+    return line
+
+def backfill_lines():
+    todo = db.rows("SELECT id, fen, best_uci FROM puzzles WHERE line IS NULL")
+    STATUS.update(state="lines", total=len(todo), done=0)
+    for i, p in enumerate(todo):
+        STATUS["msg"] = f"Rozbudowuję zadania w kombinacje {i+1}/{len(todo)}"
+        db.exec_("UPDATE puzzles SET line=? WHERE id=?", (json.dumps(extend_line(p["fen"], p["best_uci"])), p["id"]))
+        STATUS["done"] = i + 1
+
 def mine_game(row, verify_nodes=800000):
     """Create puzzles (own blunders, unpunished opponent blunders) and conversion positions from one analysed game."""
     eng = bg_engine()
@@ -122,10 +163,11 @@ def mine_game(row, verify_nodes=800000):
         bm = infos[0]["pv"][0]
         if bm.uci() == played or best < -50 or wp(best) - wp(second) < 25: continue
         ex, pv = explain(eng, fen, bm.uci(), played, kind, ps)
-        db.exec_("""INSERT INTO puzzles(id,game_id,ply,fen,best_uci,best_san,played_san,pv,kind,ex,created,box,due)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?)""",
+        line = extend_line(fen, bm.uci())
+        db.exec_("""INSERT INTO puzzles(id,game_id,ply,fen,best_uci,best_san,played_san,pv,kind,ex,created,box,due,line)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)""",
                  (pid, row["id"], k, fen, bm.uci(), bb.san(bm), bb.san(chess.Move.from_uci(played)), pv, kind,
-                  json.dumps(ex, ensure_ascii=False), db.today(), db.today()))
+                  json.dumps(ex, ensure_ascii=False), db.today(), db.today(), json.dumps(line)))
     # conversion: lost/drawn game where I was clearly winning -> last own-turn position with wp>=85 before the collapse
     if row["result"] != "win":
         b = chess.Board(); best_k = None
@@ -158,6 +200,7 @@ def run_sync(fetch=True):
             for i, r in enumerate(todo):
                 STATUS["msg"] = f"Analizuję partię {i+1}/{len(todo)}"
                 analyse_game(r); STATUS["done"] = i + 1
+            backfill_lines()
             tomine = db.rows("SELECT * FROM games WHERE analyzed=1 AND mined=0 ORDER BY end_time DESC")
             STATUS.update(state="mine", total=len(tomine), done=0)
             for i, r in enumerate(tomine):
