@@ -45,3 +45,23 @@ h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 8px}h2{margin:6px 
 /* board feedback */
 cg-board square.good{background:rgba(46,139,87,.55)}cg-board square.wrong{background:rgba(194,65,45,.55)}
 .clock[hidden]{display:none}
+
+/* tracker */
+.sec{margin:34px 0 10px;font-size:22px}
+.stack{display:flex;height:28px;border-radius:8px;overflow:hidden;background:var(--line)}
+.stack i{display:block;height:100%}
+.st-new{background:#c9c2b2}.st-learning{background:#e8a317}.st-solid{background:#5fa777}.st-mastered{background:#1f4d36}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:14px}.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.motifs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}
+.motif{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}.motif:hover{border-color:var(--mute)}
+.motif h3{display:flex;justify-content:space-between}.motif .stack{height:12px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.plist{max-height:420px;overflow:auto;padding:6px 12px}
+.plist tr.click{cursor:pointer}.plist tr.click:hover td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:#fff}
+.better{color:var(--ok);font-weight:700}.worse{color:var(--bad);font-weight:700}
+.cal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);gap:3px;overflow-x:auto;padding-bottom:6px}
+.cal i{width:12px;height:12px;border-radius:2px;background:var(--line)}
+.cal i.l1{background:#f6d36b}.cal i.l2{background:#e8a317}.cal i.l3{background:#5fa777}.cal i.l4{background:#1f4d36}
+.hist{font-size:13px;color:var(--mute)}

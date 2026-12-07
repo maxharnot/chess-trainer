@@ -83,8 +83,23 @@ def puzzle_answer(pid):
     box = min(p["box"] + 1, len(INTERVALS) - 1) if ok else 0
     due = add_days(INTERVALS[p["box"]]) if ok else db.today()
     db.exec_("UPDATE puzzles SET box=?, due=?, seen=seen+1, correct=correct+?, last_ts=? WHERE id=?", (box, due, int(ok), now(), pid))
-    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok) VALUES('puzzle',?,?,?,?)", (pid, now(), db.today(), int(ok)))
+    ms = request.json.get("ms")
+    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok,ms) VALUES('puzzle',?,?,?,?,?)", (pid, now(), db.today(), int(ok), int(ms) if ms else None))
     return jsonify(box=box, due=due)
+
+@app.get("/api/puzzle/<pid>")
+def puzzle_get(pid):
+    p = db.one("SELECT * FROM puzzles WHERE id=?", (pid,))
+    return jsonify(puzzle_out(p) if p else None)
+
+@app.get("/api/puzzle/<pid>/history")
+def puzzle_history(pid):
+    return jsonify(db.rows("SELECT ts, ok, ms FROM attempts WHERE kind='puzzle' AND ref_id=? ORDER BY ts", (pid,)))
+
+@app.get("/api/tracker")
+def tracker_api():
+    from . import tracker
+    return jsonify(tracker.summary())
 
 @app.post("/api/puzzle/check")
 def puzzle_check():

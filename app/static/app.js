@@ -24,7 +24,7 @@ function show() {
   for (const x of views) $('v-' + x).hidden = x !== v;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'dzis') loadToday();
-  if (v === 'zadania' && !P.cur) nextPuzzle();
+  if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
   if (v === 'dogrywka' && !C.cur) nextConv();
   if (v === 'postepy') loadStats();
   if (v === 'ustawienia') loadSettings();
@@ -75,12 +75,13 @@ $('startPlan').onclick = () => {
 const P = { cur: null, ch: null, tries: 0, done: false, cg: null, idx: 0, live: false, expected: null, busy: false };
 P.cg = Chessground($('pBoard'), { movable: { free: false, showDests: true }, draggable: { showGhost: true }, animation: { duration: 200 } });
 const userMoves = p => Math.ceil(p.line.length / 2);
-async function nextPuzzle() {
+async function nextPuzzle(forceId) {
   const skip = P.cur ? P.cur.id : '';
   const kind = $('pKind').value;
-  const p = await api(`/api/puzzle/next?skip=${encodeURIComponent(skip)}&kind=${kind}`);
+  const p = forceId ? await api(`/api/puzzle/${encodeURIComponent(forceId)}`) : await api(`/api/puzzle/next?skip=${encodeURIComponent(skip)}&kind=${kind}`);
   if (!p) { $('pTurn').textContent = 'Brak zadań'; return; }
   p.line = p.line && p.line.length ? p.line : [p.best_uci];
+  P.t0 = Date.now();
   P.cur = p; P.ch = new Chess(p.fen); P.tries = 0; P.done = false; P.idx = 0; P.live = false; P.expected = p.line[0]; P.busy = false;
   const side = P.ch.turn();
   P.cg.set({ fen: p.fen, orientation: colorName(side), turnColor: colorName(side), lastMove: undefined, check: P.ch.inCheck(),
@@ -147,7 +148,7 @@ async function onPuzzleMove(orig, dest) {
 async function finishPuzzle(ok) {
   P.done = true; P.busy = false;
   P.cg.set({ movable: { color: undefined } });
-  const r = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/answer`, { ok });
+  const r = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/answer`, { ok, ms: Date.now() - P.t0 });
   const ex = $('pEx'); ex.innerHTML = '';
   for (const t of P.cur.ex) { const q = document.createElement('p'); q.textContent = t; ex.appendChild(q); }
   if (P.cur.line.length > 1) { const q = document.createElement('p'); q.innerHTML = 'Cała kombinacja: <code></code>'; q.querySelector('code').textContent = P.cur.line_san; ex.appendChild(q); }
@@ -157,6 +158,8 @@ async function finishPuzzle(ok) {
   }
   ex.hidden = false; $('pPlay').hidden = false;
   $('pBox').textContent = ok ? `Następna powtórka: ${r.due}.` : 'Wróci jeszcze dziś, a potem w kolejnych dniach.';
+  const h = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/history`);
+  if (h.length) $('pBox').textContent += ' Historia: ' + h.map(x => (x.ok ? '✓' : '✗') + (x.ms ? ` ${Math.round(x.ms / 1000)}s` : '')).join(' · ');
   if (planMode && T) { T.done.puzzles++; if (T.done.puzzles === T.goal.puzzles) $('pMsg').innerHTML += ' <br>Cel zadań na dziś zrobiony. Czas na dogrywkę →'; }
 }
 $('pHint').onclick = () => {
@@ -300,7 +303,60 @@ function line(el, series, opts = {}) {
   };
   draw(); new ResizeObserver(draw).observe(el);
 }
+const STC = { new: '#c9c2b2', learning: '#e8a317', solid: '#5fa777', mastered: '#1f4d36' };
+const SPL = { new: 'Nowe', learning: 'W nauce', solid: 'Utrwalone', mastered: 'Opanowane' };
+const ORDER = ['new', 'learning', 'solid', 'mastered'];
+let TR = null;
+function stackHTML(c) {
+  const tot = ORDER.reduce((a, k) => a + (c[k] || 0), 0) || 1;
+  return ORDER.map(k => c[k] ? `<i class="st-${k}" style="width:${100 * c[k] / tot}%" title="${SPL[k]}: ${c[k]}"></i>` : '').join('');
+}
+async function loadTracker() {
+  TR = await api('/api/tracker');
+  const t = TR.totals, tot = ORDER.reduce((a, k) => a + t[k], 0);
+  $('mStack').innerHTML = stackHTML(t);
+  $('mLegend').innerHTML = ORDER.map(k => `<span style="--c:${STC[k]}">${SPL[k]}: <b>${t[k]}</b></span>`).join('') + `<span class="muted">· razem ${tot}</span>`;
+  $('motifs').innerHTML = TR.motifs.map(m => `<div class="motif" data-m="${esc(m.motif)}"><h3><span>${esc(m.motif)}</span><span class="muted">${m.solid + m.mastered}/${m.total}</span></h3><div class="stack">${stackHTML(m)}</div><p class="muted small">utrwalone lub opanowane · ${m.learning} w nauce · ${m.new} nowych</p></div>`).join('');
+  document.querySelectorAll('.motif').forEach(el => el.onclick = () => { $('fMotif').value = el.dataset.m; renderPList(); $('pTable').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  const fm = $('fMotif'), cur = fm.value;
+  fm.innerHTML = '<option value="">Wszystkie motywy</option>' + TR.motifs.map(m => `<option>${esc(m.motif)}</option>`).join(''); fm.value = cur;
+  // games before / after
+  const g = TR.games, keys = ['Podstawiona figura', 'Przeoczony podwójny atak', 'Dopuszczony mat', 'Nieukarany błąd rywala', 'Inny błąd'];
+  $('gaIntro').textContent = g.training_start ? `Błędy na 10 partii: ${g.before.games} ostatnich partii przed treningiem (start ${g.training_start}) vs ${g.after.games} partii od rozpoczęcia treningu. Im mniej, tym lepiej.${g.after.games < 30 ? ' Na razie mało partii po starcie treningu, więc liczby będą się jeszcze wahać.' : ''}` : 'Zacznij trening, a tu pojawi się porównanie błędów w partiach przed i po.';
+  $('gaTable').innerHTML = '<tr><th>Rodzaj błędu w partii</th><th class="n">przed</th><th class="n">po</th><th></th></tr>' + keys.map(k => {
+    const b = g.before.per10[k] || 0, a = g.after.per10[k]; const has = g.after.games > 0;
+    const cls = !has ? '' : a == null || a < b ? 'better' : a > b ? 'worse' : '';
+    return `<tr><td>${k}</td><td class="n">${b.toFixed(2)}</td><td class="n">${has ? (a || 0).toFixed(2) : '–'}</td><td class="${cls}">${!has ? '' : (a || 0) < b ? '↓ lepiej' : (a || 0) > b ? '↑ gorzej' : '='}</td></tr>`;
+  }).join('');
+  // calendar
+  const byDay = Object.fromEntries(TR.calendar.map(d => [d.day, d.n]));
+  const start = new Date(); start.setDate(start.getDate() - 364); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  let html = '', days = 0, total = 0;
+  for (let d = new Date(start); d <= new Date(); d.setDate(d.getDate() + 1)) {
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, n = byDay[k] || 0;
+    if (n) { days++; total += n; }
+    html += `<i class="${n ? 'l' + Math.min(4, Math.ceil(n / 5)) : ''}" title="${k}: ${n}"></i>`;
+  }
+  $('cal').innerHTML = html;
+  const sec = TR.avg_ms_7d ? ` · średni czas rozwiązania (7 dni): ${(TR.avg_ms_7d / 1000).toFixed(1)} s` + (TR.avg_ms_before ? ` (wcześniej ${(TR.avg_ms_before / 1000).toFixed(1)} s)` : '') : '';
+  $('calInfo').textContent = `${days} dni treningu, ${total} prób w ostatnim roku${sec}.`;
+  renderPList();
+  $('cTable').innerHTML = TR.conversions.length ? '<tr><th>Partia</th><th>Przewaga</th><th>Jak przegrałeś</th><th class="n">próby</th><th class="n">wygrane</th><th>Status</th></tr>' + TR.conversions.map(c =>
+    `<tr><td>${esc(tcName(c.tc))} · ${dateOf(c.end_time)} · ${esc(c.opp_name || '')}</td><td>+${(c.eval_cp / 100).toFixed(1)}</td><td>${esc(c.how_lost)}</td><td class="n">${c.attempts}</td><td class="n">${c.wins}</td><td>${c.box >= 3 ? '<span class="pill" style="background:#1f4d36">pewnie</span>' : c.wins ? '<span class="pill" style="background:#5fa777">udało się</span>' : '<span class="pill" style="background:#c2412d">jeszcze nie</span>'}</td></tr>`).join('')
+    : '<tr><td class="muted">Jeszcze nie grałeś dogrywek.</td></tr>';
+}
+function renderPList() {
+  if (!TR) return;
+  const fs = $('fStatus').value, fm = $('fMotif').value;
+  const list = TR.puzzles.filter(p => (!fs || p.status === fs) && (!fm || p.motif === fm))
+    .sort((a, b) => ORDER.indexOf(b.status) - ORDER.indexOf(a.status) || (b.last_ts || '').localeCompare(a.last_ts || ''));
+  $('pTable').innerHTML = '<tr><th>Motyw</th><th>Rodzaj</th><th>Status</th><th class="n">próby</th><th class="n">dobrze</th><th>Ostatnio</th></tr>' + list.slice(0, 400).map(p =>
+    `<tr class="click" data-id="${esc(p.id)}"><td>${esc(p.motif)}</td><td>${p.kind === 'punish' ? 'ukarz błąd' : 'nie podstaw'}</td><td><span class="pill" style="background:${STC[p.status]}">${SPL[p.status]}</span></td><td class="n">${p.seen}</td><td class="n">${p.correct}</td><td>${p.last_ts ? esc(p.last_ts.slice(0, 10)) : '–'}</td></tr>`).join('');
+  document.querySelectorAll('#pTable tr.click').forEach(tr => tr.onclick = () => { P.openId = tr.dataset.id; location.hash = 'zadania'; });
+}
+$('fStatus').onchange = renderPList; $('fMotif').onchange = renderPList;
 async function loadStats() {
+  loadTracker();
   const s = await api('/api/stats'); const w = s.weeks;
   const labels = w.map(x => x.week.slice(5));
   const last4 = w.slice(-4), prev4 = w.slice(-8, -4);

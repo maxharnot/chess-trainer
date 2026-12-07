@@ -134,7 +134,7 @@ def backfill_lines():
     STATUS.update(state="lines", total=len(todo), done=0)
     for i, p in enumerate(todo):
         STATUS["msg"] = f"Rozbudowuję zadania w kombinacje {i+1}/{len(todo)}"
-        db.exec_("UPDATE puzzles SET line=? WHERE id=?", (json.dumps(extend_line(p["fen"], p["best_uci"])), p["id"]))
+        db.exec_("UPDATE puzzles SET line=?, motif=NULL WHERE id=?", (json.dumps(extend_line(p["fen"], p["best_uci"])), p["id"]))
         STATUS["done"] = i + 1
 
 def mine_game(row, verify_nodes=800000):
