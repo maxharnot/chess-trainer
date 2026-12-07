@@ -72,14 +72,15 @@ $('startPlan').onclick = () => {
 };
 
 /* ---------------- puzzles ---------------- */
-const P = { cur: null, ch: null, tries: 0, done: false, cg: null };
+const P = { cur: null, ch: null, tries: 0, done: false, cg: null, idx: 0, live: false, expected: null, busy: false };
 P.cg = Chessground($('pBoard'), { movable: { free: false, showDests: true }, draggable: { showGhost: true }, animation: { duration: 200 } });
+const userMoves = p => Math.ceil(p.line.length / 2);
 async function nextPuzzle() {
   const skip = P.cur ? P.cur.id : '';
   const kind = $('pKind').value;
   const p = await api(`/api/puzzle/next?skip=${encodeURIComponent(skip)}&kind=${kind}`);
   if (!p) { $('pTurn').textContent = 'Brak zadań'; return; }
-  P.cur = p; P.ch = new Chess(p.fen); P.tries = 0; P.done = false;
+  P.cur = p; P.ch = new Chess(p.fen); P.tries = 0; P.done = false; P.idx = 0; P.live = false; P.expected = p.line[0]; P.busy = false;
   const side = P.ch.turn();
   P.cg.set({ fen: p.fen, orientation: colorName(side), turnColor: colorName(side), lastMove: undefined, check: P.ch.inCheck(),
     movable: { color: colorName(side), dests: dests(P.ch), events: { after: onPuzzleMove } }, highlight: { custom: new Map() } });
@@ -88,33 +89,67 @@ async function nextPuzzle() {
   $('pTurn').textContent = (side === 'w' ? 'Białe' : 'Czarne') + ' grają';
   const g = p.game || {};
   $('pMeta').textContent = `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'} (${g.opp_rating || '?'})` + (p.extra ? ' · dodatkowe (nic nie czeka na powtórkę)' : '');
-  $('pMsg').textContent = 'Znajdź najlepszy ruch.';
+  const n = userMoves(p);
+  $('pMsg').textContent = n > 1 ? `Kombinacja: znajdź ${n} ${n >= 5 ? 'ruchów' : 'ruchy'} z rzędu.` : 'Znajdź najlepszy ruch.';
   $('pEx').hidden = true; $('pPlay').hidden = true;
   $('pBox').textContent = p.seen ? `Widziane ${p.seen}×, poprawnie ${p.correct}×.` : 'Nowe zadanie.';
 }
-function onPuzzleMove(orig, dest) {
-  if (P.done) return;
+function applyMove(uci) {
+  const mv = P.ch.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
+  P.cg.set({ fen: P.ch.fen(), lastMove: [uci.slice(0, 2), uci.slice(2, 4)], check: P.ch.inCheck(), turnColor: colorName(P.ch.turn()) });
+  return mv;
+}
+function userTurn() {
+  P.busy = false;
+  // turnColor must be reset too: after a rejected move chessground still thinks it is the opponent's turn
+  P.cg.set({ turnColor: colorName(P.ch.turn()), movable: { color: colorName(P.ch.turn()), dests: dests(P.ch) }, highlight: { custom: new Map() } });
+}
+async function onPuzzleMove(orig, dest) {
+  if (P.done || P.busy) return;
+  P.busy = true;
+  P.cg.set({ movable: { color: undefined } });
   const piece = P.ch.get(orig);
   const promo = piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1') ? 'q' : '';
   const uci = orig + dest + promo;
-  P.tries++;
-  const best = P.cur.best_uci;
-  if (uci.slice(0, 4) === best.slice(0, 4)) {
-    P.ch.move({ from: orig, to: dest, promotion: best[4] || 'q' });
-    P.cg.set({ fen: P.ch.fen(), highlight: { custom: new Map([[dest, 'good']]) }, movable: { color: undefined } });
-    $('pMsg').innerHTML = '<b class="ok">Dobrze!</b>' + (P.tries > 1 ? ` (za ${P.tries}. razem)` : '');
-    finishPuzzle(P.tries === 1);
+  const step = Math.floor(P.idx / 2) + 1, total = userMoves(P.cur);
+  let reply = null, next = null, ok = uci.slice(0, 4) === P.expected.slice(0, 4);
+  if (ok && !P.live) {
+    reply = P.cur.line[P.idx + 1] || null; next = P.cur.line[P.idx + 2] || null;
   } else {
-    $('pMsg').innerHTML = '<b class="bad">Nie ten ruch.</b> Spróbuj jeszcze raz.';
-    P.cg.set({ highlight: { custom: new Map([[orig, 'wrong'], [dest, 'wrong']]) } });
-    setTimeout(() => { if (!P.done) P.cg.set({ fen: P.ch.fen(), movable: { color: colorName(P.ch.turn()), dests: dests(P.ch) } }); }, 450);
+    $('pMsg').textContent = 'Sprawdzam ruch…';
+    const r = await api('/api/puzzle/check', { fen: P.ch.fen(), uci, expected: P.expected });
+    if (r.ok) { ok = true; P.live = true; reply = r.reply || null; next = r.next || null; }
   }
+  if (!ok) {
+    P.tries++;
+    $('pMsg').innerHTML = '<b class="bad">Nie ten ruch.</b> Spróbuj jeszcze raz.' + (total > 1 ? ` (ruch ${step} z ${total})` : '');
+    P.cg.set({ highlight: { custom: new Map([[orig, 'wrong'], [dest, 'wrong']]) } });
+    setTimeout(() => { if (!P.done) { P.cg.set({ fen: P.ch.fen() }); userTurn(); } }, 450);
+    return;
+  }
+  applyMove(uci.slice(0, 4) + (P.expected.length === 5 && uci.slice(0, 4) === P.expected.slice(0, 4) ? P.expected[4] : promo));
+  P.cg.set({ movable: { color: undefined }, highlight: { custom: new Map([[dest, 'good']]) } });
+  const finished = step >= total || !reply || P.ch.isGameOver();
+  if (finished) {
+    $('pMsg').innerHTML = '<b class="ok">Dobrze!</b>' + (total > 1 ? ' Kombinacja rozwiązana.' : '') + (P.tries ? ` (z ${P.tries} ${P.tries === 1 ? 'błędem' : 'błędami'})` : '');
+    return finishPuzzle(P.tries === 0);
+  }
+  $('pMsg').innerHTML = `<b class="ok">Dobrze!</b> Rywal odpowiada…`;
+  setTimeout(() => {
+    applyMove(reply);
+    P.idx += 2; P.expected = next || P.expected;
+    if (!next) { $('pMsg').innerHTML = '<b class="ok">Dobrze!</b>'; return finishPuzzle(P.tries === 0); }
+    $('pMsg').textContent = `Ruch ${step + 1} z ${total}: grasz dalej.`;
+    userTurn();
+  }, 500);
 }
 async function finishPuzzle(ok) {
-  P.done = true;
+  P.done = true; P.busy = false;
+  P.cg.set({ movable: { color: undefined } });
   const r = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/answer`, { ok });
   const ex = $('pEx'); ex.innerHTML = '';
   for (const t of P.cur.ex) { const q = document.createElement('p'); q.textContent = t; ex.appendChild(q); }
+  if (P.cur.line.length > 1) { const q = document.createElement('p'); q.innerHTML = 'Cała kombinacja: <code></code>'; q.querySelector('code').textContent = P.cur.line_san; ex.appendChild(q); }
   const l = document.createElement('p'); l.innerHTML = 'Linia silnika: <code></code>'; l.querySelector('code').textContent = P.cur.pv; ex.appendChild(l);
   if (P.cur.game && /^https:\/\//.test(P.cur.game.link || '')) {
     const a = document.createElement('a'); a.href = P.cur.game.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Otwórz partię na chess.com'; ex.appendChild(a);
@@ -127,15 +162,17 @@ $('pHint').onclick = () => {
   if (P.done || !P.cur) return;
   const h = P.cur.ex.filter(x => !x.startsWith('Rozwiązanie') && !x.startsWith('W partii'));
   $('pMsg').textContent = h.length ? h.join(' ') : 'Sprawdź wszystkie szachy, bicia i ataki.';
-  const from = P.cur.best_uci.slice(0, 2);
+  const from = P.expected.slice(0, 2);
   P.cg.set({ highlight: { custom: new Map([[from, 'good']]) } });
-  P.tries = Math.max(P.tries, 1); // a hint means it no longer counts as first try
+  P.tries = Math.max(P.tries, 1); // a hint means it no longer counts as solved cleanly
 };
-$('pShow').onclick = () => {
-  if (P.done || !P.cur) return;
-  const b = P.cur.best_uci; P.ch.move({ from: b.slice(0, 2), to: b.slice(2, 4), promotion: b[4] || 'q' });
-  P.cg.set({ fen: P.ch.fen(), lastMove: [b.slice(0, 2), b.slice(2, 4)], movable: { color: undefined } });
-  $('pMsg').textContent = 'Rozwiązanie:'; finishPuzzle(false);
+$('pShow').onclick = async () => {
+  if (P.done || !P.cur || P.busy) return;
+  P.busy = true; P.cg.set({ movable: { color: undefined } });
+  const rest = P.live ? [P.expected] : P.cur.line.slice(P.idx);
+  $('pMsg').textContent = 'Rozwiązanie:';
+  for (const m of rest) { applyMove(m); await new Promise(r => setTimeout(r, 550)); }
+  finishPuzzle(false);
 };
 $('pNext').onclick = () => {
   if (planMode && T && T.done.puzzles >= T.goal.puzzles && T.done.conversions < T.goal.conversions) { location.hash = 'dogrywka'; return; }
