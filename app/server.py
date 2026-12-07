@@ -7,6 +7,7 @@ from .engine import play_engine, score_cp
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 app = Flask(__name__, static_folder=STATIC, static_url_path="/static")
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0  # always revalidate JS/CSS so an update is picked up at once
 INTERVALS = [1, 3, 7, 14, 30, 60]  # days, by Leitner box
 
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
@@ -196,9 +197,18 @@ def settings():
             if k in request.json: db.set_setting(k, request.json[k])
     return jsonify({k: db.setting(k) for k in ("daily_minutes", "username", "defender_elo")})
 
+def port_in_use(port):
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
 def main():
-    db.init()
     port = int(os.environ.get("PORT", 5173))
+    if port_in_use(port):
+        print(f"Trener już działa (port {port}) – prawdopodobnie w innym oknie Terminala.")
+        print("Zamknij tamto okno (albo: lsof -ti:%d | xargs kill) i uruchom start.command ponownie." % port)
+        raise SystemExit(1)
+    db.init()
     if os.environ.get("NO_SYNC") != "1":
         sync.run_sync(fetch=True)
     if os.environ.get("NO_BROWSER") != "1":

@@ -80,6 +80,7 @@ async function nextPuzzle() {
   const kind = $('pKind').value;
   const p = await api(`/api/puzzle/next?skip=${encodeURIComponent(skip)}&kind=${kind}`);
   if (!p) { $('pTurn').textContent = 'Brak zadań'; return; }
+  p.line = p.line && p.line.length ? p.line : [p.best_uci];
   P.cur = p; P.ch = new Chess(p.fen); P.tries = 0; P.done = false; P.idx = 0; P.live = false; P.expected = p.line[0]; P.busy = false;
   const side = P.ch.turn();
   P.cg.set({ fen: p.fen, orientation: colorName(side), turnColor: colorName(side), lastMove: undefined, check: P.ch.inCheck(),
