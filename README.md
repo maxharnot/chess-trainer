@@ -1,0 +1,42 @@
+# chess-trainer
+
+A personal chess improvement app for macOS that trains you on **your own games** from chess.com. Every evaluation, solution and explanation comes from **Stockfish** – no LLM judges any position.
+
+The idea: instead of generic puzzles, find the exact mistakes you keep making (hanging pieces, unpunished opponent blunders, throwing away won positions) and drill them until they stick.
+
+## Features
+- **Automatic sync** – on every start the app downloads new games from the chess.com public API and analyses them with Stockfish in the background.
+- **Puzzles from your own mistakes** – positions where you blundered or missed an opponent's blunder, verified with a deeper multi-PV search so each one has a single clearly best move. Spaced repetition (1 → 3 → 7 → 14 → 30 → 60 days); missed puzzles come back the same day.
+- **Engine-based explanations** – what the opponent threatened, what the best move does (capture, fork, mate, saving a hanging piece), and what your game move allowed. Built purely from engine lines and board geometry.
+- **Convert the win** – positions where you were clearly winning but lost or drew. Play them out against Stockfish (adjustable strength, optional clock). Success = mate or holding +8 for three moves; failure = advantage drops below +1.5, draw or flag.
+- **Daily plan & streaks** – a daily goal (puzzles + one conversion), streak counter and weekly overview.
+- **Progress dashboard** – blunders per game, share of losses from winning positions and rating, week by week.
+
+## Running it (macOS)
+1. Double-click `start.command` (first time: right-click → Open).
+2. The first run creates a virtual environment, installs dependencies and downloads Stockfish 17.1 for your CPU (Apple Silicon / Intel AVX2 / Intel SSE4.1).
+3. The app opens at http://localhost:5173. Closing the Terminal window stops it.
+
+Your data lives locally in `data/trainer.sqlite` and is not part of the repository. With an empty database the app imports the last 12 months of games; analysing ~2000 games takes a few hours in the background, and puzzles appear gradually.
+
+## Stack
+Python (Flask, python-chess), SQLite, Stockfish 17.1, vanilla JS frontend (chessground + chess.js), chess.com public API.
+
+## Project layout
+```
+app/server.py    Flask API + static frontend
+app/sync.py      chess.com download, Stockfish analysis, puzzle & conversion mining
+app/explain.py   engine-based explanations (no LLM)
+app/engine.py    Stockfish process wrappers
+app/db.py        SQLite schema and helpers
+app/static/      UI (index.html, app.js, style.css, vendored chessground/chess.js)
+tools/           helper scripts
+```
+
+## Roadmap
+- Advanced opening trainer: repertoire tree built from your games, what opponents at your level actually play (Lichess explorer), drill mode with spaced repetition, deviation detection.
+- "What does your opponent threaten?" defensive-awareness trainer.
+- Clock-management insights.
+
+## License
+GPL-3.0 (required by chessground and Stockfish). chess.js is BSD-2-Clause.
