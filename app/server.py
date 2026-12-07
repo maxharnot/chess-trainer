@@ -1,0 +1,178 @@
+"""Local web server: http://localhost:5173"""
+import json, datetime, os, threading, webbrowser
+import chess, chess.engine
+from flask import Flask, jsonify, request, send_from_directory
+from . import db, sync
+from .engine import play_engine, score_cp
+
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+app = Flask(__name__, static_folder=STATIC, static_url_path="/static")
+INTERVALS = [1, 3, 7, 14, 30, 60]  # days, by Leitner box
+
+def now(): return datetime.datetime.now().isoformat(timespec="seconds")
+def add_days(n): return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+
+def goals():
+    mins = int(db.setting("daily_minutes", "20"))
+    return {"minutes": mins, "puzzles": max(5, mins // 2), "conversions": 1 if mins >= 15 else 0}
+
+def day_done(day):
+    r = db.one("SELECT SUM(kind='puzzle') p, SUM(kind='conversion') c FROM attempts WHERE day=?", (day,))
+    return (r["p"] or 0), (r["c"] or 0)
+
+def goal_met(day):
+    g = goals(); p, c = day_done(day)
+    return p >= g["puzzles"] and c >= g["conversions"]
+
+def streak():
+    d = datetime.date.today(); n = 0
+    if not goal_met(d.isoformat()): d -= datetime.timedelta(days=1)
+    while goal_met(d.isoformat()):
+        n += 1; d -= datetime.timedelta(days=1)
+    return n
+
+@app.get("/")
+def index():
+    return send_from_directory(STATIC, "index.html")
+
+@app.get("/api/today")
+def today():
+    g = goals(); p, c = day_done(db.today())
+    due_p = db.one("SELECT COUNT(*) n FROM puzzles WHERE due<=?", (db.today(),))["n"]
+    due_c = db.one("SELECT COUNT(*) n FROM conversions WHERE due<=?", (db.today(),))["n"]
+    week = []
+    for i in range(6, -1, -1):
+        d = (datetime.date.today() - datetime.timedelta(days=i)).isoformat()
+        week.append({"day": d, "met": goal_met(d), "count": sum(day_done(d))})
+    best = int(db.setting("best_streak", "0")); s = streak()
+    if s > best: db.set_setting("best_streak", s); best = s
+    tot = db.one("SELECT COUNT(*) n, SUM(box>=3) learned FROM puzzles")
+    return jsonify(goal=g, done={"puzzles": p, "conversions": c}, due={"puzzles": due_p, "conversions": due_c},
+                   streak=s, best_streak=best, week=week, puzzles_total=tot["n"], puzzles_learned=tot["learned"] or 0,
+                   sync=sync.STATUS, last_sync=db.setting("last_sync"), username=db.setting("username"))
+
+# ---------- puzzles ----------
+def puzzle_out(p):
+    g = db.one("SELECT link,tc,end_time,color,opp_name,opp_rating FROM games WHERE id=?", (p["game_id"],)) or {}
+    p = dict(p); p["ex"] = json.loads(p["ex"] or "[]"); p["game"] = g
+    return p
+
+@app.get("/api/puzzle/next")
+def puzzle_next():
+    kind = request.args.get("kind")
+    skip = request.args.get("skip", "")
+    q = "SELECT * FROM puzzles WHERE due<=? AND id!=?" + (" AND kind=?" if kind else "") + " ORDER BY box ASC, COALESCE(last_ts,'') ASC, RANDOM() LIMIT 1"
+    args = [db.today(), skip] + ([kind] if kind else [])
+    p = db.one(q, args)
+    if not p:  # nothing due: give the next one coming up, flagged as extra
+        q = "SELECT * FROM puzzles WHERE id!=?" + (" AND kind=?" if kind else "") + " ORDER BY due ASC, RANDOM() LIMIT 1"
+        p = db.one(q, [skip] + ([kind] if kind else []))
+        if not p: return jsonify(None)
+        out = puzzle_out(p); out["extra"] = True; return jsonify(out)
+    return jsonify(puzzle_out(p))
+
+@app.post("/api/puzzle/<pid>/answer")
+def puzzle_answer(pid):
+    ok = bool(request.json.get("ok"))
+    p = db.one("SELECT * FROM puzzles WHERE id=?", (pid,))
+    if not p: return jsonify(error="not found"), 404
+    box = min(p["box"] + 1, len(INTERVALS) - 1) if ok else 0
+    due = add_days(INTERVALS[p["box"]]) if ok else db.today()
+    db.exec_("UPDATE puzzles SET box=?, due=?, seen=seen+1, correct=correct+?, last_ts=? WHERE id=?", (box, due, int(ok), now(), pid))
+    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok) VALUES('puzzle',?,?,?,?)", (pid, now(), db.today(), int(ok)))
+    return jsonify(box=box, due=due)
+
+# ---------- conversions ----------
+@app.get("/api/conversion/next")
+def conversion_next():
+    skip = request.args.get("skip", "")
+    c = db.one("SELECT * FROM conversions WHERE due<=? AND id!=? ORDER BY box ASC, COALESCE(last_ts,'') ASC, RANDOM() LIMIT 1", (db.today(), skip))
+    extra = False
+    if not c:
+        c = db.one("SELECT * FROM conversions WHERE id!=? ORDER BY due ASC, RANDOM() LIMIT 1", (skip,)); extra = True
+    if not c: return jsonify(None)
+    g = db.one("SELECT link,tc,end_time,color,opp_name,result,term FROM games WHERE id=?", (c["game_id"],)) or {}
+    c = dict(c); c["game"] = g; c["extra"] = extra
+    return jsonify(c)
+
+@app.post("/api/conversion/<cid>/result")
+def conversion_result(cid):
+    won = bool(request.json.get("won"))
+    c = db.one("SELECT * FROM conversions WHERE id=?", (cid,))
+    if not c: return jsonify(error="not found"), 404
+    box = min(c["box"] + 1, len(INTERVALS) - 1) if won else 0
+    due = add_days(INTERVALS[c["box"]]) if won else add_days(1)
+    db.exec_("UPDATE conversions SET box=?, due=?, attempts=attempts+1, wins=wins+?, last_ts=? WHERE id=?", (box, due, int(won), now(), cid))
+    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok,detail) VALUES('conversion',?,?,?,?,?)",
+             (cid, now(), db.today(), int(won), json.dumps(request.json.get("detail", {}))))
+    return jsonify(box=box, due=due)
+
+# ---------- engine ----------
+@app.post("/api/engine/move")
+def engine_move():
+    j = request.json; b = chess.Board(j["fen"])
+    if b.is_game_over(): return jsonify(gameover=True)
+    elo = j.get("elo")
+    r = play_engine.play(b, chess.engine.Limit(time=float(j.get("movetime", 0.4))), elo=elo if elo else None)
+    san = b.san(r.move); b.push(r.move)
+    return jsonify(uci=r.move.uci(), san=san, fen=b.fen())
+
+@app.post("/api/engine/eval")
+def engine_eval():
+    j = request.json; b = chess.Board(j["fen"])
+    pov = chess.WHITE if j.get("pov", "w") == "w" else chess.BLACK
+    if b.is_game_over():
+        o = b.outcome(); cp = 0 if o.winner is None else (10000 if o.winner == pov else -10000)
+        return jsonify(cp=cp, mate=None, best=None)
+    info = play_engine.analyse(b, chess.engine.Limit(nodes=int(j.get("nodes", 150000))))
+    cp, mate = score_cp(info["score"].pov(pov)); pv = info.get("pv")
+    return jsonify(cp=cp, mate=mate, best=pv[0].uci() if pv else None, best_san=b.san(pv[0]) if pv else None)
+
+# ---------- progress ----------
+@app.get("/api/stats")
+def stats():
+    gs = db.rows("SELECT end_time,tc,result,term,blunders,lost_winning,my_rating,analyzed FROM games ORDER BY end_time")
+    weeks = {}
+    for g in gs:
+        d = datetime.date.fromtimestamp(g["end_time"])
+        wk = (d - datetime.timedelta(days=d.weekday())).isoformat()
+        w = weeks.setdefault(wk, {"week": wk, "games": 0, "an": 0, "blunders": 0, "losses": 0, "lost_winning": 0, "timeouts": 0, "bullet": None, "blitz": None})
+        w["games"] += 1
+        if g["analyzed"]: w["an"] += 1; w["blunders"] += g["blunders"] or 0
+        if g["result"] == "loss":
+            w["losses"] += 1; w["lost_winning"] += g["lost_winning"] or 0
+            if "time" in (g["term"] or ""): w["timeouts"] += 1
+        if g["tc"] == "120+1": w["bullet"] = g["my_rating"]
+        if g["tc"] == "180+2": w["blitz"] = g["my_rating"]
+    out = list(weeks.values())[-16:]
+    for w in out:
+        w["bpg"] = round(w["blunders"] / w["an"], 2) if w["an"] else None
+        w["lw_share"] = round(100 * w["lost_winning"] / w["losses"]) if w["losses"] else None
+    pa = db.one("SELECT COUNT(*) n, SUM(ok) ok FROM attempts WHERE kind='puzzle' AND day>=?", (add_days(-7),))
+    ca = db.one("SELECT COUNT(*) n, SUM(ok) ok FROM attempts WHERE kind='conversion' AND day>=?", (add_days(-7),))
+    return jsonify(weeks=out, puzzles7={"n": pa["n"], "ok": pa["ok"] or 0}, conv7={"n": ca["n"], "ok": ca["ok"] or 0},
+                   stats=json.loads(db.setting("stats_json", "{}") or "{}"))
+
+@app.post("/api/sync")
+def do_sync():
+    started = sync.run_sync(fetch=True)
+    return jsonify(started=started, status=sync.STATUS)
+
+@app.route("/api/settings", methods=["GET", "POST"])
+def settings():
+    if request.method == "POST":
+        for k in ("daily_minutes", "username", "defender_elo"):
+            if k in request.json: db.set_setting(k, request.json[k])
+    return jsonify({k: db.setting(k) for k in ("daily_minutes", "username", "defender_elo")})
+
+def main():
+    db.init()
+    port = int(os.environ.get("PORT", 5173))
+    if os.environ.get("NO_SYNC") != "1":
+        sync.run_sync(fetch=True)
+    if os.environ.get("NO_BROWSER") != "1":
+        threading.Timer(1.2, lambda: webbrowser.open(f"http://localhost:{port}")).start()
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+
+if __name__ == "__main__":
+    main()
