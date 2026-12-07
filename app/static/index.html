@@ -103,6 +103,31 @@
 <section id="v-postepy" class="view" hidden>
   <h1>Postępy</h1>
   <div class="cards" id="kpis"></div>
+  <h2 class="sec">Co już opanowałeś</h2>
+  <div class="mastery panel">
+    <div class="stack" id="mStack"></div>
+    <div class="legend" id="mLegend"></div>
+  </div>
+  <div class="motifs" id="motifs"></div>
+
+  <h2 class="sec">Czy trening działa w partiach?</h2>
+  <p class="muted small" id="gaIntro"></p>
+  <div class="panel"><table class="ba" id="gaTable"></table></div>
+
+  <h2 class="sec">Kalendarz treningów</h2>
+  <div class="panel"><div class="cal" id="cal"></div><p class="muted small" id="calInfo"></p></div>
+
+  <h2 class="sec">Twoje zadania</h2>
+  <div class="row wrap">
+    <select id="fStatus"><option value="">Wszystkie statusy</option><option value="new">Nowe</option><option value="learning">W nauce</option><option value="solid">Utrwalone</option><option value="mastered">Opanowane</option></select>
+    <select id="fMotif"><option value="">Wszystkie motywy</option></select>
+  </div>
+  <div class="panel plist"><table id="pTable"></table></div>
+
+  <h2 class="sec">Dogrywki</h2>
+  <div class="panel plist"><table id="cTable"></table></div>
+
+  <h2 class="sec">Partie tydzień po tygodniu</h2>
   <div class="charts">
     <div class="chart"><h3>Blundery na partię (tygodniowo)</h3><p class="muted small">Im mniej, tym lepiej.</p><div class="fig" id="ch1"></div></div>
     <div class="chart"><h3>Porażki z wygranej pozycji</h3><p class="muted small">Odsetek porażek, w których miałeś ≥80% szans.</p><div class="fig" id="ch2"></div></div>
