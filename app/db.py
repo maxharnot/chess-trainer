@@ -42,6 +42,9 @@ def conn():
 
 def init():
     c = conn(); c.executescript(SCHEMA); c.commit()
+    cols = {r[1] for r in c.execute("PRAGMA table_info(puzzles)")}
+    if "line" not in cols:  # multi-move solutions (JSON list of UCI moves, user/opponent alternating)
+        c.execute("ALTER TABLE puzzles ADD COLUMN line TEXT"); c.commit()
     defaults = {"username": "maxharnot", "daily_minutes": "20", "engine_threads": "1"}
     for k, v in defaults.items():
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))

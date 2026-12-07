@@ -55,6 +55,9 @@ def today():
 def puzzle_out(p):
     g = db.one("SELECT link,tc,end_time,color,opp_name,opp_rating FROM games WHERE id=?", (p["game_id"],)) or {}
     p = dict(p); p["ex"] = json.loads(p["ex"] or "[]"); p["game"] = g
+    p["line"] = json.loads(p.get("line") or "null") or [p["best_uci"]]
+    b = chess.Board(p["fen"])
+    p["line_san"] = b.variation_san([chess.Move.from_uci(m) for m in p["line"]])
     return p
 
 @app.get("/api/puzzle/next")
@@ -81,6 +84,34 @@ def puzzle_answer(pid):
     db.exec_("UPDATE puzzles SET box=?, due=?, seen=seen+1, correct=correct+?, last_ts=? WHERE id=?", (box, due, int(ok), now(), pid))
     db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok) VALUES('puzzle',?,?,?,?)", (pid, now(), db.today(), int(ok)))
     return jsonify(box=box, due=due)
+
+@app.post("/api/puzzle/check")
+def puzzle_check():
+    """Is the user's move (not the stored one) just as good? If so, continue the puzzle with live engine moves."""
+    from .engine import wp
+    j = request.json; b = chess.Board(j["fen"]); me = b.turn
+    def ev_after(uci):
+        x = b.copy(); x.push(chess.Move.from_uci(uci))
+        if x.is_checkmate(): return 100000, 1, x
+        if x.is_game_over(): return 0, None, x
+        info = play_engine.analyse(x, chess.engine.Limit(nodes=200000))
+        cp, mate = score_cp(info["score"].pov(me)); return cp, mate, x
+    try:
+        mv = chess.Move.from_uci(j["uci"])
+        if mv not in b.legal_moves: return jsonify(ok=False)
+    except ValueError:
+        return jsonify(ok=False)
+    ca, ma, after = ev_after(j["uci"]); ce, me_, _ = ev_after(j["expected"])
+    good = (ma is not None and ma > 0) or (wp(ca) >= wp(ce) - 6 and not (me_ is not None and me_ > 0 and ma is None))
+    if not good: return jsonify(ok=False)
+    out = {"ok": True, "mate": after.is_checkmate()}
+    if not after.is_game_over():
+        r = play_engine.play(after, chess.engine.Limit(nodes=200000))
+        out["reply"] = r.move.uci(); out["reply_san"] = after.san(r.move); after.push(r.move)
+        if not after.is_game_over():
+            info = play_engine.analyse(after, chess.engine.Limit(nodes=200000))
+            out["next"] = info["pv"][0].uci() if info.get("pv") else None
+    return jsonify(out)
 
 # ---------- conversions ----------
 @app.get("/api/conversion/next")
