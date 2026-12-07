@@ -1,0 +1,68 @@
+"""SQLite storage for the chess trainer."""
+import sqlite3, threading, os, json, datetime
+
+DB_PATH = os.environ.get("TRAINER_DB", os.path.join(os.path.dirname(__file__), "..", "data", "trainer.sqlite"))
+_local = threading.local()
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS games(
+  id TEXT PRIMARY KEY, link TEXT, end_time INTEGER, tc TEXT, color TEXT,
+  result TEXT, term TEXT, my_rating INTEGER, opp_rating INTEGER, opp_name TEXT,
+  eco_url TEXT, pgn TEXT, moves TEXT, clocks TEXT, evals TEXT,
+  analyzed INTEGER DEFAULT 0, blunders INTEGER, max_wp REAL, lost_winning INTEGER DEFAULT 0,
+  mined INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS games_end ON games(end_time);
+CREATE TABLE IF NOT EXISTS puzzles(
+  id TEXT PRIMARY KEY, game_id TEXT, ply INTEGER, fen TEXT, best_uci TEXT, best_san TEXT,
+  played_san TEXT, pv TEXT, kind TEXT, ex TEXT, created TEXT,
+  box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
+);
+CREATE TABLE IF NOT EXISTS conversions(
+  id TEXT PRIMARY KEY, game_id TEXT, ply INTEGER, fen TEXT, eval_cp INTEGER, how_lost TEXT,
+  created TEXT, box INTEGER DEFAULT 0, due TEXT, attempts INTEGER DEFAULT 0, wins INTEGER DEFAULT 0, last_ts TEXT
+);
+CREATE TABLE IF NOT EXISTS attempts(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, ref_id TEXT, ts TEXT, day TEXT, ok INTEGER, detail TEXT
+);
+CREATE INDEX IF NOT EXISTS attempts_day ON attempts(day);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
+"""
+
+def conn():
+    c = getattr(_local, "c", None)
+    if c is None:
+        os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
+        c = sqlite3.connect(DB_PATH, timeout=30)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        _local.c = c
+    return c
+
+def init():
+    c = conn(); c.executescript(SCHEMA); c.commit()
+    defaults = {"username": "maxharnot", "daily_minutes": "20", "engine_threads": "1"}
+    for k, v in defaults.items():
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
+    c.commit()
+
+def setting(key, default=None):
+    r = conn().execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else default
+
+def set_setting(key, value):
+    c = conn(); c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, str(value))); c.commit()
+
+def today():
+    return datetime.date.today().isoformat()
+
+def rows(sql, args=()):
+    return [dict(r) for r in conn().execute(sql, args).fetchall()]
+
+def one(sql, args=()):
+    r = conn().execute(sql, args).fetchone()
+    return dict(r) if r else None
+
+def exec_(sql, args=()):
+    c = conn(); c.execute(sql, args); c.commit()
