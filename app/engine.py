@@ -31,7 +31,9 @@ class Engine:
     def _get(self):
         if self.eng is None:
             self.eng = chess.engine.SimpleEngine.popen_uci(find_stockfish())
-            self.eng.configure({"Threads": self.threads, "Hash": self.hash_mb})
+            # Full strength is the baseline; python-chess re-sends it before every command,
+            # so a weakened play() below never leaks into later analysis.
+            self.eng.configure({"Threads": self.threads, "Hash": self.hash_mb, "UCI_LimitStrength": False})
         return self.eng
 
     def analyse(self, board, limit, multipv=None):
@@ -44,13 +46,9 @@ class Engine:
 
     def play(self, board, limit, elo=None):
         with self.lock:
-            e = self._get()
-            if elo:
-                e.configure({"UCI_LimitStrength": True, "UCI_Elo": max(1320, min(3190, int(elo)))})
-            else:
-                e.configure({"UCI_LimitStrength": False})
-            r = e.play(board, limit, info=chess.engine.INFO_SCORE)
-            return r
+            # Limited strength applies to this move only (per-command options).
+            opts = {"UCI_LimitStrength": True, "UCI_Elo": max(1320, min(3190, int(elo)))} if elo else {}
+            return self._get().play(board, limit, info=chess.engine.INFO_SCORE, options=opts)
 
     def close(self):
         if self.eng:
