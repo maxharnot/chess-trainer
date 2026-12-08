@@ -1,10 +1,9 @@
 # chess-trainer – notes for Claude Code
 
-Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local macOS app: Flask + SQLite + Stockfish, vanilla JS frontend. Read `docs/ROADMAP.md` for product thinking, findings from the game analysis and planned features.
+Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local macOS app: Flask + SQLite + Stockfish, vanilla JS frontend. Read `docs/ROADMAP.md` for product thinking, findings from the game analysis and planned features. Personal preferences and player context live in `CLAUDE.local.md` (not committed).
 
 ## Hard rules
 - **The engine decides, never an LLM.** Every evaluation, solution, explanation and engine opponent comes from Stockfish (+ python-chess geometry). Do not add LLM-based move judgement or LLM-generated chess explanations.
-- **Commits**: author `Max Harnot <169302819+maxharnot@users.noreply.github.com>`. **No `Co-Authored-By`, no "Generated with Claude Code" or any AI attribution in commits or PR descriptions.**
 - **Workflow**: never commit to `main`. One branch per change (`feature/…`, `fix/…`, `docs/…`), small logical commits with English messages (imperative, body explains *why*), then open a PR to `main`. Max reviews and merges on GitHub.
 - **UI language is Polish**; code, comments, commit messages, README and PRs are English.
 - `data/*.sqlite` holds Max's games and training history – never commit it, never delete or reset it. Schema changes must be additive migrations in `db.init()` (see the `ALTER TABLE` pattern).
@@ -38,9 +37,3 @@ app/static/      index.html, app.js (chessground + chess.js, vendored), style.cs
 - chessground: after a rejected move always reset `turnColor` with `movable`, otherwise the next move becomes a premove and is ignored.
 - python-chess `SimpleEngine` keeps the process alive – `atexit` closes engines; tests that import the app should `os._exit(0)`.
 - Static files are served with no-cache; keep it that way so updates show without hard reload.
-
-## About Max (context for product decisions)
-- ~1400 blitz/rapid, ~1050 bullet on chess.com; puzzle rating peak ~2000 → tactics knowledge is fine, the problem is **applying it in games**: not checking opponent threats, hanging own pieces, and time trouble.
-- Plays mostly bullet 2+1 and blitz 3+2. White: 1.e4 (Italian, Bishop's Opening, Alapin vs Sicilian). Black: Caro-Kann vs 1.e4, **Budapest Gambit** vs 1.d4 (weak spots: 3.d5 and 4.Bf4).
-- Goals: get better and more consistent, possibly a Polish V/IV category later. Likes game analysis; wants training to be motivating and to clearly show progress.
-- Prefers short, direct answers. Talks Polish.
