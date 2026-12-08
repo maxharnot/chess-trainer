@@ -15,6 +15,7 @@
   <nav id="nav">
     <a href="#dzis" data-v="dzis">Dziś</a>
     <a href="#zadania" data-v="zadania">Zadania</a>
+    <a href="#grozby" data-v="grozby">Groźby</a>
     <a href="#dogrywka" data-v="dogrywka">Dogrywka</a>
     <a href="#postepy" data-v="postepy">Postępy</a>
     <a href="#ustawienia" data-v="ustawienia">Ustawienia</a>
@@ -31,6 +32,7 @@
       <p class="lead" id="heroLead"></p>
       <div class="goals">
         <div class="goal"><div class="gl"><span>Zadania z twoich błędów</span><b id="gP"></b></div><div class="bar"><i id="gPb"></i></div></div>
+        <div class="goal" id="gTrow" hidden><div class="gl"><span>Co grozi rywal?</span><b id="gT"></b></div><div class="bar"><i id="gTb"></i></div></div>
         <div class="goal"><div class="gl"><span>Dogrywki wygranych pozycji</span><b id="gC"></b></div><div class="bar"><i id="gCb"></i></div></div>
       </div>
       <button class="primary big" id="startPlan">Zacznij trening</button>
@@ -44,7 +46,7 @@
     </div>
   </div>
   <div class="cards">
-    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueC"></span> dogrywek</p></div>
+    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueT"></span> groźb · <span id="dueC"></span> dogrywek</p></div>
     <div class="card"><h3>Opanowane zadania</h3><p class="num" id="learned">–</p><p class="muted">z <span id="ptotal"></span> (rozwiązane poprawnie min. 3 razy z rzędu)</p></div>
     <div class="card"><h3>Synchronizacja z chess.com</h3><p id="syncMsg" class="muted">–</p><button id="syncBtn">Pobierz nowe partie</button></div>
   </div>
@@ -67,6 +69,26 @@
         <button class="primary" id="pNext">Następne →</button>
       </div>
       <p class="muted small" id="pBox"></p>
+    </aside>
+  </div>
+</section>
+
+<!-- GROŹBY -->
+<section id="v-grozby" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="tBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <span class="tag">Co grozi rywal?</span>
+      <h2 id="tStage"></h2>
+      <p class="muted" id="tMeta"></p>
+      <div class="msg" id="tMsg"></div>
+      <div id="tEx" class="ex" hidden></div>
+      <div class="row wrap">
+        <button id="tShow">Pokaż groźbę</button>
+        <button class="primary" id="tNext">Następne →</button>
+      </div>
+      <p class="muted small" id="tBox"></p>
+      <p class="muted small">Najpierw pokaż na planszy ruch, którym grozi rywal (przesuń jego bierkę). Potem zagraj swój ruch, po którym ta groźba nie działa. Ocenia Stockfish: liczy się każda groźba i każda obrona prawie tak dobra jak najlepsza.</p>
     </aside>
   </div>
 </section>
@@ -109,6 +131,14 @@
     <div class="legend" id="mLegend"></div>
   </div>
   <div class="motifs" id="motifs"></div>
+
+  <h2 class="sec">Co grozi rywal?</h2>
+  <div class="cards" id="tKpis"></div>
+  <div class="mastery panel" style="margin-top:14px">
+    <div class="stack" id="tStack"></div>
+    <div class="legend" id="tLegend"></div>
+  </div>
+  <div class="motifs" id="tKinds"></div>
 
   <h2 class="sec">Czy trening działa w partiach?</h2>
   <p class="muted small" id="gaIntro"></p>

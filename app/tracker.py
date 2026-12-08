@@ -91,6 +91,24 @@ def games_before_after():
     after = [r for r in per_game if cut is not None and r[0] >= cut]
     return {"training_start": first, "before": rate(before[-300:]), "after": rate(after)}
 
+def threat_summary():
+    """Mastery per threat type and how often the threat was spotted on the first try (last 7 days vs before)."""
+    ts = db.rows("SELECT id, kind, box, seen, correct, last_ts FROM threats")
+    for t in ts: t["status"] = status(t)
+    by_kind = collections.defaultdict(collections.Counter)
+    for t in ts: by_kind[t["kind"]][t["status"]] += 1
+    kinds = sorted(({"motif": k, **{s: c[s] for s in STATUS_ORDER}, "total": sum(c.values())} for k, c in by_kind.items()), key=lambda r: -r["total"])
+    cut = (datetime.date.today() - datetime.timedelta(days=7)).isoformat()
+    spot = {"7d": [0, 0], "before": [0, 0]}
+    for a in db.rows("SELECT day, detail FROM attempts WHERE kind='threat'"):
+        d = json.loads(a["detail"] or "{}")
+        k = "7d" if a["day"] >= cut else "before"
+        spot[k][0] += 1
+        spot[k][1] += int(d.get("spot_tries", 1) == 0 and not d.get("shown_threat"))
+    rate = lambda p: round(100 * p[1] / p[0]) if p[0] else None
+    return {"totals": {s: sum(1 for t in ts if t["status"] == s) for s in STATUS_ORDER}, "kinds": kinds,
+            "spot_7d": rate(spot["7d"]), "spot_before": rate(spot["before"]), "attempts_7d": spot["7d"][0]}
+
 def summary():
     backfill_motifs()
     ps = db.rows("SELECT id, kind, motif, box, seen, correct, last_ts, game_id, fen FROM puzzles")
@@ -108,4 +126,5 @@ def summary():
     return {"totals": {s: totals[s] for s in STATUS_ORDER}, "status_pl": STATUS_PL, "motifs": motifs,
             "puzzles": [{k: p[k] for k in ("id", "kind", "motif", "status", "seen", "correct", "last_ts", "fen")} for p in ps],
             "calendar": cal, "conversions": convs,
-            "avg_ms_7d": times["a"], "avg_ms_before": times0["a"], "games": games_before_after()}
+            "avg_ms_7d": times["a"], "avg_ms_before": times0["a"], "games": games_before_after(),
+            "threats": threat_summary()}

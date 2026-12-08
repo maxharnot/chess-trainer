@@ -18,10 +18,13 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ## Architecture
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
+                 /api/threat/{next,<id>,<id>/answer,<id>/history,check},
                  /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
+app/threats.py   "Co grozi rywal?": null-move search finds the opponent's threat in positions where Max blundered and the
+                 engine's punishing reply was that threat; stores accepted threats/defences (±8 win%), live checks for others
 app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
@@ -31,9 +34,12 @@ app/static/      index.html, app.js (chessground + chess.js, vendored), style.cs
 - Win% formula: lichess `50 + 50*(2/(1+exp(-0.00368208*cp))-1)`, cp clamped to ±1000.
 - SRS: Leitner boxes, intervals 1/3/7/14/30/60 days. Clean solve → box+1; any mistake/hint → box 0, due today.
 - Mastery: new (unseen) → learning → solid (box ≥3) → mastered (box ≥5).
+- Daily goal: puzzles max(5, min/2), threats max(3, min/4) (only from the `threats_since` day on, so older streaks stay valid), 1 conversion if ≥15 min.
+- Threat tasks: step 1 = move the opponent's piece to show the threat, step 2 = own answer. Clean = no wrong try and no "Pokaż". Mined after puzzles in the background sync (`games.threats_mined`), ~1 s per game.
 - Conversion success: mate, or eval ≥ +8 for 3 consecutive user moves; failure: eval < +1.5, draw or flag.
 
 ## Known pitfalls
 - chessground: after a rejected move always reset `turnColor` with `movable`, otherwise the next move becomes a premove and is ignored.
+- Null-move positions: build a fresh `chess.Board(fen)` (see `threats.null_board`) instead of pushing `Move.null()` before an engine call; python-chess cannot send null moves in the move history. Only valid when the side to move is not in check.
 - python-chess `SimpleEngine` keeps the process alive – `atexit` closes engines; tests that import the app should `os._exit(0)`.
 - Static files are served with no-cache; keep it that way so updates show without hard reload.

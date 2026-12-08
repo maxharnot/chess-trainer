@@ -13,17 +13,20 @@ INTERVALS = [1, 3, 7, 14, 30, 60]  # days, by Leitner box
 def now(): return datetime.datetime.now().isoformat(timespec="seconds")
 def add_days(n): return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
 
-def goals():
+def goals(day=None):
     mins = int(db.setting("daily_minutes", "20"))
-    return {"minutes": mins, "puzzles": max(5, mins // 2), "conversions": 1 if mins >= 15 else 0}
+    # threats count towards the plan only from the day the first ones were mined, so past streaks stay intact
+    since = db.setting("threats_since")
+    threats = max(3, mins // 4) if since and (day or db.today()) >= since else 0
+    return {"minutes": mins, "puzzles": max(5, mins // 2), "conversions": 1 if mins >= 15 else 0, "threats": threats}
 
 def day_done(day):
-    r = db.one("SELECT SUM(kind='puzzle') p, SUM(kind='conversion') c FROM attempts WHERE day=?", (day,))
-    return (r["p"] or 0), (r["c"] or 0)
+    r = db.one("SELECT SUM(kind='puzzle') p, SUM(kind='conversion') c, SUM(kind='threat') t FROM attempts WHERE day=?", (day,))
+    return (r["p"] or 0), (r["c"] or 0), (r["t"] or 0)
 
 def goal_met(day):
-    g = goals(); p, c = day_done(day)
-    return p >= g["puzzles"] and c >= g["conversions"]
+    g = goals(day); p, c, t = day_done(day)
+    return p >= g["puzzles"] and c >= g["conversions"] and t >= g["threats"]
 
 def streak():
     d = datetime.date.today(); n = 0
@@ -38,9 +41,10 @@ def index():
 
 @app.get("/api/today")
 def today():
-    g = goals(); p, c = day_done(db.today())
+    g = goals(); p, c, t = day_done(db.today())
     due_p = db.one("SELECT COUNT(*) n FROM puzzles WHERE due<=?", (db.today(),))["n"]
     due_c = db.one("SELECT COUNT(*) n FROM conversions WHERE due<=?", (db.today(),))["n"]
+    due_t = db.one("SELECT COUNT(*) n FROM threats WHERE due<=?", (db.today(),))["n"]
     week = []
     for i in range(6, -1, -1):
         d = (datetime.date.today() - datetime.timedelta(days=i)).isoformat()
@@ -48,7 +52,7 @@ def today():
     best = int(db.setting("best_streak", "0")); s = streak()
     if s > best: db.set_setting("best_streak", s); best = s
     tot = db.one("SELECT COUNT(*) n, SUM(box>=3) learned FROM puzzles")
-    return jsonify(goal=g, done={"puzzles": p, "conversions": c}, due={"puzzles": due_p, "conversions": due_c},
+    return jsonify(goal=g, done={"puzzles": p, "conversions": c, "threats": t}, due={"puzzles": due_p, "conversions": due_c, "threats": due_t},
                    streak=s, best_streak=best, week=week, puzzles_total=tot["n"], puzzles_learned=tot["learned"] or 0,
                    sync=sync.STATUS, last_sync=db.setting("last_sync"), username=db.setting("username"))
 
@@ -128,6 +132,55 @@ def puzzle_check():
             info = play_engine.analyse(after, chess.engine.Limit(nodes=200000))
             out["next"] = info["pv"][0].uci() if info.get("pv") else None
     return jsonify(out)
+
+# ---------- threats ("Co grozi rywal?") ----------
+def threat_out(t):
+    g = db.one("SELECT link,tc,end_time,color,opp_name,opp_rating FROM games WHERE id=?", (t["game_id"],)) or {}
+    t = dict(t); t["game"] = g
+    for k in ("ex", "threats", "defenses"): t[k] = json.loads(t[k] or "[]")
+    return t
+
+@app.get("/api/threat/next")
+def threat_next():
+    skip = request.args.get("skip", "")
+    t = db.one("SELECT * FROM threats WHERE due<=? AND id!=? ORDER BY box ASC, COALESCE(last_ts,'') ASC, RANDOM() LIMIT 1", (db.today(), skip))
+    extra = False
+    if not t:  # nothing due: give the next one coming up, flagged as extra
+        t = db.one("SELECT * FROM threats WHERE id!=? ORDER BY due ASC, RANDOM() LIMIT 1", (skip,)); extra = True
+    if not t: return jsonify(None)
+    out = threat_out(t); out["extra"] = extra
+    return jsonify(out)
+
+@app.get("/api/threat/<tid>")
+def threat_get(tid):
+    t = db.one("SELECT * FROM threats WHERE id=?", (tid,))
+    return jsonify(threat_out(t) if t else None)
+
+@app.post("/api/threat/<tid>/answer")
+def threat_answer(tid):
+    ok = bool(request.json.get("ok"))
+    t = db.one("SELECT * FROM threats WHERE id=?", (tid,))
+    if not t: return jsonify(error="not found"), 404
+    box = min(t["box"] + 1, len(INTERVALS) - 1) if ok else 0
+    due = add_days(INTERVALS[t["box"]]) if ok else db.today()
+    db.exec_("UPDATE threats SET box=?, due=?, seen=seen+1, correct=correct+?, last_ts=? WHERE id=?", (box, due, int(ok), now(), tid))
+    ms = request.json.get("ms")
+    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok,ms,detail) VALUES('threat',?,?,?,?,?,?)",
+             (tid, now(), db.today(), int(ok), int(ms) if ms else None, json.dumps(request.json.get("detail", {}))))
+    return jsonify(box=box, due=due)
+
+@app.get("/api/threat/<tid>/history")
+def threat_history(tid):
+    return jsonify(db.rows("SELECT ts, ok, ms FROM attempts WHERE kind='threat' AND ref_id=? ORDER BY ts", (tid,)))
+
+@app.post("/api/threat/check")
+def threat_check():
+    """A move that is not in the stored lists: stage 'spot' = an opponent move shown as the threat,
+    stage 'defend' = Max's own answer. Judged live by Stockfish."""
+    from . import threats
+    j = request.json
+    fn = threats.check_threat if j.get("stage") == "spot" else threats.check_defense
+    return jsonify(fn(j["fen"], j["uci"], j["expected"]))
 
 # ---------- conversions ----------
 @app.get("/api/conversion/next")

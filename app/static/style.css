@@ -65,3 +65,4 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .cal i{width:12px;height:12px;border-radius:2px;background:var(--line)}
 .cal i.l1{background:#f6d36b}.cal i.l2{background:#e8a317}.cal i.l3{background:#5fa777}.cal i.l4{background:#1f4d36}
 .hist{font-size:13px;color:var(--mute)}
+.motif.tk{cursor:default}.motif.tk:hover{border-color:var(--line)}

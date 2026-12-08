@@ -18,13 +18,17 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'dogrywka', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
+  // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
+  if (v !== 'grozby') TT.cg.setAutoShapes([]);
   for (const x of views) $('v-' + x).hidden = x !== v;
+  if (v === 'grozby') TT.cg.setAutoShapes(TT.shapes);
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'dzis') loadToday();
   if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
+  if (v === 'grozby' && !TT.cur) nextThreat();
   if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
   if (v === 'ustawienia') loadSettings();
@@ -40,22 +44,25 @@ async function loadToday() {
   $('gPb').style.width = Math.min(100, 100 * d.puzzles / g.puzzles) + '%';
   $('gC').textContent = g.conversions ? `${Math.min(d.conversions, g.conversions)} / ${g.conversions}` : '–';
   $('gCb').style.width = g.conversions ? Math.min(100, 100 * d.conversions / g.conversions) + '%' : '0';
-  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions;
+  $('gTrow').hidden = !g.threats;
+  $('gT').textContent = `${Math.min(d.threats, g.threats)} / ${g.threats}`;
+  $('gTb').style.width = g.threats ? Math.min(100, 100 * d.threats / g.threats) + '%' : '0';
+  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions && d.threats >= g.threats;
   $('heroTitle').textContent = met ? 'Plan na dziś wykonany' : 'Plan na dziś';
   $('heroLead').textContent = met ? 'Seria utrzymana. Możesz trenować dalej, każde zadanie się liczy.' :
-    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, potem dogranie jednej pozycji, którą przegrałeś z wygranej.`;
-  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions ? 'Kontynuuj' : 'Zacznij trening');
+    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, ${g.threats ? 'potem „Co grozi rywal?”, a na koniec' : 'potem'} dogranie jednej pozycji, którą przegrałeś z wygranej.`;
+  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions + d.threats ? 'Kontynuuj' : 'Zacznij trening');
   $('streakN').textContent = T.streak;
   $('streakTop').textContent = `Seria: ${T.streak} ${T.streak === 1 ? 'dzień' : 'dni'}`;
   $('bestStreak').textContent = `Rekord: ${T.best_streak}`;
   $('week').innerHTML = T.week.map(w => `<span class="${w.met ? 'met' : ''}" title="${esc(w.day)}: ${w.count}">${'PWŚCPSN'[(new Date(w.day).getDay() + 6) % 7]}</span>`).join('');
-  $('dueP').textContent = T.due.puzzles; $('dueC').textContent = T.due.conversions;
+  $('dueP').textContent = T.due.puzzles; $('dueT').textContent = T.due.threats; $('dueC').textContent = T.due.conversions;
   $('learned').textContent = T.puzzles_learned; $('ptotal').textContent = T.puzzles_total;
   syncText(T.sync, T.last_sync);
 }
 function syncText(s, last) {
   let t = s.msg || '';
-  if (s.state === 'analyse' || s.state === 'mine') t = `${s.msg} (w tle)`;
+  if (['analyse', 'lines', 'mine', 'threats'].includes(s.state)) t = `${s.msg} (w tle)`;
   if (s.state === 'idle') t = last ? `Ostatnio: ${last.replace('T', ' ')}` : 'Jeszcze nie synchronizowano.';
   $('syncMsg').textContent = t;
 }
@@ -65,11 +72,18 @@ async function pollSync() {
   if (t.sync.state !== 'idle' && t.sync.state !== 'error') setTimeout(pollSync, 3000);
 }
 let planMode = false;
-$('startPlan').onclick = () => {
-  planMode = true;
-  if (T && T.done.puzzles >= T.goal.puzzles && T.done.conversions < T.goal.conversions) location.hash = 'dogrywka';
-  else location.hash = 'zadania';
-};
+// daily plan order: puzzles -> threats -> one conversion; returns the first unfinished step (view name) or null
+function planNext() {
+  if (!T) return 'zadania';
+  const g = T.goal, d = T.done;
+  if (d.puzzles < g.puzzles) return 'zadania';
+  if (d.threats < g.threats) return 'grozby';
+  if (d.conversions < g.conversions) return 'dogrywka';
+  return null;
+}
+const PLAN_NAME = { zadania: 'zadania', grozby: '„Co grozi rywal?”', dogrywka: 'dogrywkę' };
+const planDoneMsg = what => { const n = planNext(); return ` <br>Cel ${what} na dziś zrobiony. ` + (n ? `Czas na ${PLAN_NAME[n]} →` : 'Cały plan na dziś wykonany!'); };
+$('startPlan').onclick = () => { planMode = true; location.hash = planNext() || 'zadania'; };
 
 /* ---------------- puzzles ---------------- */
 const P = { cur: null, ch: null, tries: 0, done: false, cg: null, idx: 0, live: false, expected: null, busy: false };
@@ -159,7 +173,7 @@ async function finishPuzzle(ok) {
   $('pBox').textContent = ok ? `Następna powtórka: ${r.due}.` : 'Wróci jeszcze dziś, a potem w kolejnych dniach.';
   const h = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/history`);
   if (h.length) $('pBox').textContent += ' Historia: ' + h.map(x => (x.ok ? '✓' : '✗') + (x.ms ? ` ${Math.round(x.ms / 1000)}s` : '')).join(' · ');
-  if (planMode && T) { T.done.puzzles++; if (T.done.puzzles === T.goal.puzzles) $('pMsg').innerHTML += ' <br>Cel zadań na dziś zrobiony. Czas na dogrywkę →'; }
+  if (planMode && T) { T.done.puzzles++; if (T.done.puzzles === T.goal.puzzles) $('pMsg').innerHTML += planDoneMsg('zadań'); }
 }
 $('pHint').onclick = () => {
   if (P.done || !P.cur) return;
@@ -178,11 +192,139 @@ $('pShow').onclick = async () => {
   finishPuzzle(false);
 };
 $('pNext').onclick = () => {
-  if (planMode && T && T.done.puzzles >= T.goal.puzzles && T.done.conversions < T.goal.conversions) { location.hash = 'dogrywka'; return; }
+  if (planMode) { const n = planNext(); if (n && n !== 'zadania') { location.hash = n; return; } }
   nextPuzzle();
 };
 $('pKind').onchange = () => { P.cur = null; nextPuzzle(); };
 $('pPlay').onclick = () => { startGame({ fen: P.cur.fen, free: true, title: 'Trening z pozycji zadania', meta: 'Grasz dalej z pozycji zadania przeciw Stockfishowi. Wynik się nie zapisuje.' }); location.hash = 'dogrywka'; };
+
+/* ---------------- threats: "Co grozi rywal?" ---------------- */
+// Step 1: show the opponent's threat by moving his piece. Step 2: play a move that deals with it.
+const TT = { cur: null, stage: null, threat: null, shapes: [], spotTries: 0, defTries: 0, shownThreat: false, busy: false, t0: 0, me: 'w' };
+TT.cg = Chessground($('tBoard'), { movable: { free: false, showDests: true }, draggable: { showGhost: true }, animation: { duration: 200 } });
+// the same position with the opponent to move, as if you passed: his legal moves are what he can threaten
+const passFen = fen => { const f = fen.split(' '); f[1] = f[1] === 'w' ? 'b' : 'w'; f[3] = '-'; return f.join(' '); };
+const sqs = uci => [uci.slice(0, 2), uci.slice(2, 4)];
+const promoFor = (ch, orig, dest) => { const p = ch.get(orig); return p && p.type === 'p' && (dest[1] === '8' || dest[1] === '1') ? 'q' : ''; };
+const moveObj = uci => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+const arrow = (uci, brush) => ({ orig: uci.slice(0, 2), dest: uci.slice(2, 4), brush });
+const setShapes = shapes => { TT.shapes = shapes; TT.cg.setAutoShapes(shapes); };
+
+async function nextThreat(forceId) {
+  const t = forceId ? await api(`/api/threat/${encodeURIComponent(forceId)}`)
+    : await api(`/api/threat/next?skip=${encodeURIComponent(TT.cur ? TT.cur.id : '')}`);
+  if (!t) {
+    $('tStage').textContent = 'Brak zadań';
+    $('tMsg').textContent = 'Zadania „Co grozi rywal?” powstają podczas synchronizacji z chess.com (analiza w tle). Zajrzyj tu za chwilę.';
+    return;
+  }
+  Object.assign(TT, { cur: t, threat: null, spotTries: 0, defTries: 0, shownThreat: false, busy: false, t0: Date.now() });
+  TT.me = new Chess(t.fen).turn();
+  const g = t.game || {};
+  $('tMeta').textContent = `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'} (${g.opp_rating || '?'})` + (t.extra ? ' · dodatkowe (nic nie czeka na powtórkę)' : '');
+  $('tEx').hidden = true;
+  $('tBox').textContent = t.seen ? `Widziane ${t.seen}×, poprawnie ${t.correct}×.` : 'Nowe zadanie.';
+  spotStage();
+}
+function spotStage() {
+  const t = TT.cur; TT.stage = 'spot'; TT.busy = false;
+  const opp = new Chess(passFen(t.fen));
+  // turnColor = opponent, otherwise chessground would treat his moves as premoves
+  TT.cg.set({ fen: t.fen, orientation: colorName(TT.me), turnColor: colorName(opp.turn()), lastMove: t.prev_uci ? sqs(t.prev_uci) : undefined, check: false,
+    movable: { color: colorName(opp.turn()), dests: dests(opp), events: { after: onThreatMove } }, highlight: { custom: new Map() } });
+  setShapes([]);
+  $('tStage').textContent = 'Krok 1: co grozi rywal?';
+  $('tMsg').textContent = (t.prev_san ? `Rywal zagrał ${t.prev_san}. ` : '') + 'Pokaż ruch, który chce teraz wykonać: przesuń jego bierkę.';
+  $('tShow').textContent = 'Pokaż groźbę'; $('tShow').hidden = false;
+}
+function defendStage(praise) {
+  const t = TT.cur; TT.stage = 'defend'; TT.busy = false;
+  const ch = new Chess(t.fen);
+  TT.cg.set({ fen: t.fen, turnColor: colorName(TT.me), lastMove: t.prev_uci ? sqs(t.prev_uci) : undefined, check: ch.inCheck(),
+    movable: { color: colorName(TT.me), dests: dests(ch), events: { after: onThreatMove } }, highlight: { custom: new Map() } });
+  setShapes([arrow(TT.threat.uci, 'red')]);
+  $('tStage').textContent = 'Krok 2: twój ruch';
+  $('tMsg').innerHTML = (praise ? '<b class="ok">Tak!</b> ' : '') + `Rywal grozi <b>${esc(TT.threat.san)}</b>. Teraz zagraj ruch, po którym ta groźba nie działa.`;
+  $('tShow').textContent = 'Pokaż dobry ruch';
+}
+async function onThreatMove(orig, dest) {
+  if (TT.busy || TT.stage === 'done') return;
+  TT.busy = true; TT.cg.set({ movable: { color: undefined } });
+  const t = TT.cur;
+  if (TT.stage === 'spot') {
+    const opp = new Chess(passFen(t.fen));
+    const uci = orig + dest + promoFor(opp, orig, dest);
+    let ok = t.threats.some(m => m.slice(0, 4) === uci.slice(0, 4));
+    if (!ok) { $('tMsg').textContent = 'Sprawdzam…'; ok = (await api('/api/threat/check', { stage: 'spot', fen: t.fen, uci, expected: t.threat_uci })).ok; }
+    if (!ok) {
+      TT.spotTries++;
+      $('tMsg').innerHTML = '<b class="bad">To nie jest groźba.</b> Ten ruch nic rywalowi nie daje. Sprawdź jego bicia, szachy i ataki na twoje bierki.';
+      TT.cg.set({ highlight: { custom: new Map([[orig, 'wrong'], [dest, 'wrong']]) } });
+      setTimeout(() => { if (TT.cur === t && TT.stage === 'spot') { const m = $('tMsg').innerHTML; spotStage(); $('tMsg').innerHTML = m; } }, 700);
+      return;
+    }
+    TT.threat = { uci, san: opp.move(moveObj(uci)).san };
+    return defendStage(true);
+  }
+  // defend
+  const ch = new Chess(t.fen);
+  const uci = orig + dest + promoFor(ch, orig, dest);
+  let ok = t.defenses.some(m => m.slice(0, 4) === uci.slice(0, 4)), r = null;
+  if (!ok) { $('tMsg').textContent = 'Sprawdzam…'; r = await api('/api/threat/check', { stage: 'defend', fen: t.fen, uci, expected: t.best_uci }); ok = r.ok; }
+  ch.move(moveObj(uci));
+  if (!ok) {
+    TT.defTries++;
+    let msg = '<b class="bad">Ten ruch nie wystarczy.</b>';
+    if (r && r.reply) {
+      msg += ` Rywal odpowiada <b>${esc(r.reply_san)}</b> (ocena: ${esc(r.eval)}).`;
+      ch.move(moveObj(r.reply));
+      setTimeout(() => { if (TT.cur === t && TT.stage === 'defend') TT.cg.set({ fen: ch.fen(), lastMove: sqs(r.reply), check: ch.inCheck() }); }, 450);
+    }
+    $('tMsg').innerHTML = msg + ' Spróbuj jeszcze raz.';
+    setTimeout(() => { if (TT.cur === t && TT.stage === 'defend') { defendStage(false); $('tMsg').innerHTML = msg + ' Spróbuj jeszcze raz.'; } }, 2400);
+    return;
+  }
+  TT.cg.set({ fen: ch.fen(), lastMove: [orig, dest], check: ch.inCheck(), highlight: { custom: new Map([[dest, 'good']]) } });
+  const clean = !TT.spotTries && !TT.defTries && !TT.shownThreat;
+  $('tMsg').innerHTML = '<b class="ok">Dobrze!</b> ' + (clean ? 'Groźba zauważona i odparta.' : 'Zadanie rozwiązane, ale nie za pierwszym razem.');
+  finishThreat(clean);
+}
+async function finishThreat(ok) {
+  const t = TT.cur;
+  TT.stage = 'done'; TT.busy = false;
+  TT.cg.set({ movable: { color: undefined } });
+  $('tShow').hidden = true;
+  const r = await api(`/api/threat/${encodeURIComponent(t.id)}/answer`,
+    { ok, ms: Date.now() - TT.t0, detail: { spot_tries: TT.spotTries, def_tries: TT.defTries, shown_threat: TT.shownThreat } });
+  const ex = $('tEx'); ex.innerHTML = '';
+  for (const s of t.ex) { const q = document.createElement('p'); q.textContent = s; ex.appendChild(q); }
+  if (t.game && /^https:\/\//.test(t.game.link || '')) {
+    const a = document.createElement('a'); a.href = t.game.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Otwórz partię na chess.com'; ex.appendChild(a);
+  }
+  ex.hidden = false;
+  $('tBox').textContent = ok ? `Następna powtórka: ${r.due}.` : 'Wróci jeszcze dziś, a potem w kolejnych dniach.';
+  const h = await api(`/api/threat/${encodeURIComponent(t.id)}/history`);
+  if (h.length) $('tBox').textContent += ' Historia: ' + h.map(x => (x.ok ? '✓' : '✗') + (x.ms ? ` ${Math.round(x.ms / 1000)}s` : '')).join(' · ');
+  if (planMode && T) { T.done.threats++; if (T.done.threats === T.goal.threats) $('tMsg').innerHTML += planDoneMsg('„Co grozi rywal?”'); }
+}
+$('tShow').onclick = () => {
+  if (!TT.cur || TT.busy || TT.stage === 'done') return;
+  const t = TT.cur;
+  if (TT.stage === 'spot') {  // reveal the threat, then still practise the answer
+    TT.shownThreat = true; TT.threat = { uci: t.threat_uci, san: t.threat_san };
+    return defendStage(false);
+  }
+  TT.busy = true; TT.cg.set({ movable: { color: undefined } });
+  const ch = new Chess(t.fen); ch.move(moveObj(t.best_uci));
+  setShapes([arrow(t.best_uci, 'green')]);
+  TT.cg.set({ fen: ch.fen(), lastMove: sqs(t.best_uci), check: ch.inCheck() });
+  $('tMsg').innerHTML = `Dobry ruch: <b>${esc(t.best_san)}</b>.`;
+  finishThreat(false);
+};
+$('tNext').onclick = () => {
+  if (planMode) { const n = planNext(); if (n && n !== 'grozby') { location.hash = n; return; } }
+  nextThreat();
+};
 
 /* ---------------- conversion (play vs engine) ---------------- */
 const C = { cur: null, ch: null, me: 'w', over: false, good: 0, prevFen: null, clock: null, timer: null, free: false, startFen: null };
@@ -316,9 +458,10 @@ async function loadTracker() {
   $('mStack').innerHTML = stackHTML(t);
   $('mLegend').innerHTML = ORDER.map(k => `<span style="--c:${STC[k]}">${SPL[k]}: <b>${t[k]}</b></span>`).join('') + `<span class="muted">· razem ${tot}</span>`;
   $('motifs').innerHTML = TR.motifs.map(m => `<div class="motif" data-m="${esc(m.motif)}"><h3><span>${esc(m.motif)}</span><span class="muted">${m.solid + m.mastered}/${m.total}</span></h3><div class="stack">${stackHTML(m)}</div><p class="muted small">utrwalone lub opanowane · ${m.learning} w nauce · ${m.new} nowych</p></div>`).join('');
-  document.querySelectorAll('.motif').forEach(el => el.onclick = () => { $('fMotif').value = el.dataset.m; renderPList(); $('pTable').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  document.querySelectorAll('#motifs .motif').forEach(el => el.onclick = () => { $('fMotif').value = el.dataset.m; renderPList(); $('pTable').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   const fm = $('fMotif'), cur = fm.value;
   fm.innerHTML = '<option value="">Wszystkie motywy</option>' + TR.motifs.map(m => `<option>${esc(m.motif)}</option>`).join(''); fm.value = cur;
+  renderThreatStats(TR.threats);
   // games before / after
   const g = TR.games, keys = ['Podstawiona figura', 'Przeoczony podwójny atak', 'Dopuszczony mat', 'Nieukarany błąd rywala', 'Inny błąd'];
   $('gaIntro').textContent = g.training_start ? `Błędy na 10 partii: ${g.before.games} ostatnich partii przed treningiem (start ${g.training_start}) vs ${g.after.games} partii od rozpoczęcia treningu. Im mniej, tym lepiej.${g.after.games < 30 ? ' Na razie mało partii po starcie treningu, więc liczby będą się jeszcze wahać.' : ''}` : 'Zacznij trening, a tu pojawi się porównanie błędów w partiach przed i po.';
@@ -343,6 +486,20 @@ async function loadTracker() {
   $('cTable').innerHTML = TR.conversions.length ? '<tr><th>Partia</th><th>Przewaga</th><th>Jak przegrałeś</th><th class="n">próby</th><th class="n">wygrane</th><th>Status</th></tr>' + TR.conversions.map(c =>
     `<tr><td>${esc(tcName(c.tc))} · ${dateOf(c.end_time)} · ${esc(c.opp_name || '')}</td><td>+${(c.eval_cp / 100).toFixed(1)}</td><td>${esc(c.how_lost)}</td><td class="n">${c.attempts}</td><td class="n">${c.wins}</td><td>${c.box >= 3 ? '<span class="pill" style="background:#1f4d36">pewnie</span>' : c.wins ? '<span class="pill" style="background:#5fa777">udało się</span>' : '<span class="pill" style="background:#c2412d">jeszcze nie</span>'}</td></tr>`).join('')
     : '<tr><td class="muted">Jeszcze nie grałeś dogrywek.</td></tr>';
+}
+function renderThreatStats(th) {
+  const tot = ORDER.reduce((a, k) => a + th.totals[k], 0);
+  if (!tot) {
+    $('tKpis').innerHTML = '<div class="card"><p class="muted">Zadania „Co grozi rywal?” pojawią się po synchronizacji (analiza w tle).</p></div>';
+    $('tStack').innerHTML = ''; $('tLegend').innerHTML = ''; $('tKinds').innerHTML = ''; return;
+  }
+  const pct = v => v == null ? '–' : v + '%';
+  $('tKpis').innerHTML = `
+    <div class="card"><h3>Groźba zauważona od razu</h3><p class="num">${pct(th.spot_7d)}</p><p class="muted small">ostatnie 7 dni, ${th.attempts_7d} prób` + (th.spot_before != null ? ` · wcześniej ${th.spot_before}%` : '') + `</p></div>
+    <div class="card"><h3>Opanowane groźby</h3><p class="num">${th.totals.solid + th.totals.mastered}</p><p class="muted small">z ${tot} pozycji z twoich partii</p></div>`;
+  $('tStack').innerHTML = stackHTML(th.totals);
+  $('tLegend').innerHTML = ORDER.map(k => `<span style="--c:${STC[k]}">${SPL[k]}: <b>${th.totals[k]}</b></span>`).join('') + `<span class="muted">· razem ${tot}</span>`;
+  $('tKinds').innerHTML = th.kinds.map(m => `<div class="motif tk"><h3><span>${esc(m.motif)}</span><span class="muted">${m.solid + m.mastered}/${m.total}</span></h3><div class="stack">${stackHTML(m)}</div><p class="muted small">utrwalone lub opanowane · ${m.learning} w nauce · ${m.new} nowych</p></div>`).join('');
 }
 function renderPList() {
   if (!TR) return;
