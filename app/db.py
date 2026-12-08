@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS attempts(
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, ref_id TEXT, ts TEXT, day TEXT, ok INTEGER, detail TEXT
 );
 CREATE INDEX IF NOT EXISTS attempts_day ON attempts(day);
+CREATE TABLE IF NOT EXISTS threats(
+  id TEXT PRIMARY KEY, game_id TEXT, ply INTEGER, fen TEXT, prev_uci TEXT, prev_san TEXT,
+  threat_uci TEXT, threat_san TEXT, threats TEXT, defenses TEXT, best_uci TEXT, best_san TEXT,
+  played_san TEXT, reply_san TEXT, kind TEXT, ex TEXT, created TEXT,
+  box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
+);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """
@@ -47,6 +53,9 @@ def init():
         c.execute("ALTER TABLE puzzles ADD COLUMN line TEXT"); c.commit()
     if "motif" not in cols:
         c.execute("ALTER TABLE puzzles ADD COLUMN motif TEXT"); c.commit()
+    gcols = {r[1] for r in c.execute("PRAGMA table_info(games)")}
+    if "threats_mined" not in gcols:  # 'Co grozi rywal?' mining progress
+        c.execute("ALTER TABLE games ADD COLUMN threats_mined INTEGER DEFAULT 0"); c.commit()
     acols = {r[1] for r in c.execute("PRAGMA table_info(attempts)")}
     if "ms" not in acols:  # time to solve
         c.execute("ALTER TABLE attempts ADD COLUMN ms INTEGER"); c.commit()
