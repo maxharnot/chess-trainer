@@ -15,6 +15,8 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 ## Done
 - v1: chess.com sync, Stockfish analysis, puzzles from own mistakes with SRS, convert-the-win vs Stockfish, daily plan + streak, progress charts.
 - Multi-move combinations with alternative-move acceptance (#1), stale-server fix (#2), progress tracker with mastery/motifs/calendar/game impact (#3), hidden combination length (#4).
+- Bug fixes: free play from a puzzle (#7), defender Elo no longer weakens later analysis (#6).
+- "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
 
 ## Next (in priority order)
 
@@ -26,9 +28,10 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Gap finder: lines with the largest point loss (known: Budapest after 3.d5 and 3.dxe5 Ng4 4.Bf4 – main line 4…Nc6 5.Nf3 Bb4+ 6.Nbd2 Qe7), each candidate repair verified by Stockfish.
 - Opening explanations must come from engine + statistics, not an LLM.
 
-### 2. "What does the opponent threaten?" trainer
-- Positions from his games right after the opponent's move; Max must identify the threat (click the attacked piece/square or the opponent's best move) before choosing his own move.
-- Source: positions where he blundered because he ignored a threat (opponent's best reply wins material/mates).
+### 2. "What does the opponent threaten?" trainer – done, possible follow-ups
+- Control positions without a real threat (answer "nic nie grozi"), so the task does not always imply that a threat exists.
+- Also use positions where the threat existed but Max blundered differently, and positions from games where he did not blunder at all.
+- Timed mode (e.g. 10 s per task) to train the check under bullet conditions.
 
 ### 3. Clock-management insights
 - Per game: time spent per move vs position complexity (eval spread of top moves); flag long thinks in simple positions and fast moves in critical ones.
