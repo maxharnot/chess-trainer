@@ -91,8 +91,7 @@ async function nextPuzzle(forceId) {
   $('pTurn').textContent = (side === 'w' ? 'Białe' : 'Czarne') + ' grają';
   const g = p.game || {};
   $('pMeta').textContent = `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'} (${g.opp_rating || '?'})` + (p.extra ? ' · dodatkowe (nic nie czeka na powtórkę)' : '');
-  const n = userMoves(p);
-  $('pMsg').textContent = n > 1 ? `Kombinacja: znajdź ${n} ${n >= 5 ? 'ruchów' : 'ruchy'} z rzędu.` : 'Znajdź najlepszy ruch.';
+  $('pMsg').textContent = 'Znajdź najlepszy ruch.';  // never reveal how long the combination is
   $('pEx').hidden = true; $('pPlay').hidden = true;
   $('pBox').textContent = p.seen ? `Widziane ${p.seen}×, poprawnie ${p.correct}×.` : 'Nowe zadanie.';
 }
@@ -124,7 +123,7 @@ async function onPuzzleMove(orig, dest) {
   }
   if (!ok) {
     P.tries++;
-    $('pMsg').innerHTML = '<b class="bad">Nie ten ruch.</b> Spróbuj jeszcze raz.' + (total > 1 ? ` (ruch ${step} z ${total})` : '');
+    $('pMsg').innerHTML = '<b class="bad">Nie ten ruch.</b> Spróbuj jeszcze raz.';
     P.cg.set({ highlight: { custom: new Map([[orig, 'wrong'], [dest, 'wrong']]) } });
     setTimeout(() => { if (!P.done) { P.cg.set({ fen: P.ch.fen() }); userTurn(); } }, 450);
     return;
@@ -133,7 +132,7 @@ async function onPuzzleMove(orig, dest) {
   P.cg.set({ movable: { color: undefined }, highlight: { custom: new Map([[dest, 'good']]) } });
   const finished = step >= total || !reply || P.ch.isGameOver();
   if (finished) {
-    $('pMsg').innerHTML = '<b class="ok">Dobrze!</b>' + (total > 1 ? ' Kombinacja rozwiązana.' : '') + (P.tries ? ` (z ${P.tries} ${P.tries === 1 ? 'błędem' : 'błędami'})` : '');
+    $('pMsg').innerHTML = '<b class="ok">Dobrze!</b> Zadanie rozwiązane.' + (P.tries ? ` (z ${P.tries} ${P.tries === 1 ? 'błędem' : 'błędami'})` : '');
     return finishPuzzle(P.tries === 0);
   }
   $('pMsg').innerHTML = `<b class="ok">Dobrze!</b> Rywal odpowiada…`;
@@ -141,7 +140,7 @@ async function onPuzzleMove(orig, dest) {
     applyMove(reply);
     P.idx += 2; P.expected = next || P.expected;
     if (!next) { $('pMsg').innerHTML = '<b class="ok">Dobrze!</b>'; return finishPuzzle(P.tries === 0); }
-    $('pMsg').textContent = `Ruch ${step + 1} z ${total}: grasz dalej.`;
+    $('pMsg').textContent = 'Dobrze. Twój ruch.';
     userTurn();
   }, 500);
 }
