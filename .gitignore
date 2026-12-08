@@ -5,3 +5,4 @@ engine/
 data/*.sqlite
 data/*.sqlite-*
 .DS_Store
+CLAUDE.local.md
