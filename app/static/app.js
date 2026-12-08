@@ -25,7 +25,7 @@ function show() {
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'dzis') loadToday();
   if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
-  if (v === 'dogrywka' && !C.cur) nextConv();
+  if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
   if (v === 'ustawienia') loadSettings();
 }
