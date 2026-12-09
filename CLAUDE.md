@@ -19,12 +19,14 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
 app/threats.py   "Co grozi rywal?": null-move search finds the opponent's threat in positions where Max blundered and the
                  engine's punishing reply was that threat; stores accepted threats/defences (±8 win%), live checks for others
+app/openings.py  opening tree: games aggregated by move path (first 24 plies) per colour and speed into `opening_nodes`,
+                 with results and median stored eval; rebuilt at the end of sync analysis and lazily when the game set changed
 app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
