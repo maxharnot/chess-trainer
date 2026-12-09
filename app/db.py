@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS threats(
   played_san TEXT, reply_san TEXT, kind TEXT, ex TEXT, created TEXT,
   box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
 );
+CREATE TABLE IF NOT EXISTS opening_nodes(
+  color TEXT, speed TEXT, path TEXT, parent TEXT, ply INTEGER, san TEXT,
+  games INTEGER, wins INTEGER, draws INTEGER, losses INTEGER, eval_cp INTEGER, eval_n INTEGER, best_uci TEXT,
+  PRIMARY KEY(color, speed, path)
+);
+CREATE INDEX IF NOT EXISTS opening_parent ON opening_nodes(color, parent);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """

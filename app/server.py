@@ -2,7 +2,7 @@
 import json, datetime, os, threading, webbrowser
 import chess, chess.engine
 from flask import Flask, jsonify, request, send_from_directory
-from . import db, sync
+from . import db, sync, openings
 from .engine import play_engine, score_cp
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -259,6 +259,12 @@ def stats():
     ca = db.one("SELECT COUNT(*) n, SUM(ok) ok FROM attempts WHERE kind='conversion' AND day>=?", (add_days(-7),))
     return jsonify(weeks=out, puzzles7={"n": pa["n"], "ok": pa["ok"] or 0}, conv7={"n": ca["n"], "ok": ca["ok"] or 0},
                    stats=json.loads(db.setting("stats_json", "{}") or "{}"))
+
+@app.get("/api/openings")
+def opening_node():
+    color = "b" if request.args.get("color") == "b" else "w"
+    sp = request.args.get("speed", "")
+    return jsonify(openings.node(color, request.args.get("path", ""), sp if sp in ("bullet", "blitz", "rapid") else ""))
 
 @app.post("/api/sync")
 def do_sync():

@@ -206,6 +206,12 @@ def run_sync(fetch=True):
             for i, r in enumerate(tomine):
                 STATUS["msg"] = f"Szukam zadań w partii {i+1}/{len(tomine)}"
                 mine_game(r); STATUS["done"] = i + 1
+            STATUS.update(state="openings", msg="Aktualizuję drzewo debiutów…")
+            try:
+                from . import openings
+                with openings._lock: openings.build()
+            except Exception:
+                traceback.print_exc()
             from . import threats
             tm = db.rows("SELECT * FROM games WHERE analyzed=1 AND threats_mined=0 ORDER BY end_time DESC")
             STATUS.update(state="threats", total=len(tm), done=0)
