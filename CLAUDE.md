@@ -19,7 +19,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -27,6 +27,11 @@ app/threats.py   "Co grozi rywal?": null-move search finds the opponent's threat
                  engine's punishing reply was that threat; stores accepted threats/defences (±8 win%), live checks for others
 app/openings.py  opening tree: games aggregated by move path (first 24 plies) per colour and speed into `opening_nodes`,
                  with results and median stored eval; rebuilt at the end of sync analysis and lazily when the game set changed
+app/explorer.py  Lichess explorer (1200/1400 buckets, bullet+blitz); needs `lichess_token` setting (401 without it since 2025),
+                 30-day cache in `explorer_cache`, one request at a time, 60 s pause after 429; moves parsed via SAN
+app/drill.py     opening drill: opponent moves weighted by own-games share + Lichess share (due branches ×3),
+                 repertoire = most played move (+ moves ≥25%) unless its stored eval drop ≤ -50 cp → Stockfish's move;
+                 other moves checked live (≤30 cp loss = "also good", no SRS change); cards in `opening_cards` (Leitner)
 app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
