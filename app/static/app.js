@@ -213,11 +213,7 @@ const setShapes = shapes => { TT.shapes = shapes; TT.cg.setAutoShapes(shapes); }
 async function nextThreat(forceId) {
   const t = forceId ? await api(`/api/threat/${encodeURIComponent(forceId)}`)
     : await api(`/api/threat/next?skip=${encodeURIComponent(TT.cur ? TT.cur.id : '')}`);
-  if (!t) {
-    $('tStage').textContent = 'Brak zadań';
-    $('tMsg').textContent = 'Zadania „Co grozi rywal?” powstają podczas synchronizacji z chess.com (analiza w tle). Zajrzyj tu za chwilę.';
-    return;
-  }
+  if (!t) { threatWait(); return; }
   Object.assign(TT, { cur: t, threat: null, spotTries: 0, defTries: 0, shownThreat: false, busy: false, t0: Date.now() });
   TT.me = new Chess(t.fen).turn();
   const g = t.game || {};
@@ -225,6 +221,22 @@ async function nextThreat(forceId) {
   $('tEx').hidden = true;
   $('tBox').textContent = t.seen ? `Widziane ${t.seen}×, poprawnie ${t.correct}×.` : 'Nowe zadanie.';
   spotStage();
+}
+// no other task yet: show how far the background mining is and load a task as soon as one appears
+let threatPoll = null;
+async function threatWait() {
+  clearTimeout(threatPoll); threatPoll = null;
+  if (location.hash.slice(1) !== 'grozby') return;  // re-entering the tab starts it again
+  const s = await api('/api/threat/progress');
+  if (s.found > (TT.cur ? 1 : 0)) { nextThreat(); return; }  // the current task is skipped, so it needs another one
+  const busy = !['idle', 'error'].includes(s.state);
+  if (!TT.cur) { $('tStage').textContent = busy ? 'Szukam zadań…' : 'Brak zadań'; $('tShow').hidden = true; $('tEx').hidden = true; $('tMeta').textContent = ''; $('tBox').textContent = ''; }
+  $('tMsg').textContent = (TT.cur ? 'To było jedyne zadanie. ' : '') + (busy
+    ? `Przeglądam Twoje partie w poszukiwaniu przeoczonych groźb: ${s.mined}/${s.games}. Nowe zadanie pojawi się tu samo.`
+    : s.mined < s.games
+      ? `Przejrzano ${s.mined}/${s.games} partii. Resztę przejrzę przy następnej synchronizacji (Dziś → Pobierz nowe partie).`
+      : 'Nowe zadania pojawią się po kolejnych partiach.');
+  if (busy) threatPoll = setTimeout(threatWait, 4000);
 }
 function spotStage() {
   const t = TT.cur; TT.stage = 'spot'; TT.busy = false;
