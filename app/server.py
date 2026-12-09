@@ -151,6 +151,13 @@ def threat_next():
     out = threat_out(t); out["extra"] = extra
     return jsonify(out)
 
+@app.get("/api/threat/progress")
+def threat_progress():
+    # shown while there are no tasks yet: how far the background threat mining has got
+    g = db.one("SELECT COUNT(*) AS n, COALESCE(SUM(analyzed=1 AND threats_mined=1),0) AS mined FROM games")
+    found = db.one("SELECT COUNT(*) AS n FROM threats")["n"]
+    return jsonify(found=found, mined=g["mined"], games=g["n"], state=sync.STATUS["state"])
+
 @app.get("/api/threat/<tid>")
 def threat_get(tid):
     t = db.one("SELECT * FROM threats WHERE id=?", (tid,))
