@@ -17,11 +17,12 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Multi-move combinations with alternative-move acceptance (#1), stale-server fix (#2), progress tracker with mastery/motifs/calendar/game impact (#3), hidden combination length (#4).
 - Bug fixes: free play from a puzzle (#7), defender Elo no longer weakens later analysis (#6).
 - "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
+- Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
 ## Next (in priority order)
 
 ### 1. Advanced opening trainer
-- Build a repertoire tree from Max's own games (per colour), with results and Stockfish eval at every branch.
+- ~~Build a repertoire tree from Max's own games (per colour), with results and Stockfish eval at every branch.~~ Done ("Debiuty" tab).
 - What opponents at his level actually play: Lichess opening explorer API (`explorer.lichess.ovh/lichess`, filter ratings 1200–1600, speeds bullet/blitz). chess.com has no explorer API.
 - Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).
 - Deviation detection: after each synced game, show where he left his repertoire and what it cost (eval drop).

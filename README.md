@@ -10,6 +10,7 @@ The idea: instead of generic puzzles, find the exact mistakes you keep making (h
 - **Engine-based explanations** – what the opponent threatened, what the best move does (capture, fork, mate, saving a hanging piece), and what your game move allowed. Built purely from engine lines and board geometry.
 - **"What does your opponent threaten?"** – positions from your games where the opponent had a threat and you ignored it (found with a Stockfish null-move search). First show the threat by moving the opponent's piece, then play a move that deals with it. Any threat or answer that Stockfish rates (almost) as good as the best one is accepted; a wrong answer shows the opponent's punishing reply.
 - **Convert the win** – positions where you were clearly winning but lost or drew. Play them out against Stockfish (adjustable strength, optional clock). Success = mate or holding +8 for three moves; failure = advantage drops below +1.5, draw or flag.
+- **Opening tree** – your repertoire built from your own games, per colour and speed (first 12 moves): games, score and Stockfish eval for every move, the engine's preferred move, your inaccuracies, opponent mistakes, and lines where the position is fine but you still lose points.
 - **Daily plan & streaks** – a daily goal (puzzles + threats + one conversion), streak counter and weekly overview.
 - **Progress dashboard** – blunders per game, share of losses from winning positions and rating, week by week.
 
@@ -28,6 +29,7 @@ Python (Flask, python-chess), SQLite, Stockfish 17.1, vanilla JS frontend (chess
 app/server.py    Flask API + static frontend
 app/sync.py      chess.com download, Stockfish analysis, puzzle & conversion mining
 app/threats.py   "What does your opponent threaten?" mining, explanations and live move checks
+app/openings.py  opening tree from your games (rebuilt after each sync)
 app/explain.py   engine-based explanations (no LLM)
 app/engine.py    Stockfish process wrappers
 app/db.py        SQLite schema and helpers
@@ -36,7 +38,7 @@ tools/           helper scripts
 ```
 
 ## Roadmap
-- Advanced opening trainer: repertoire tree built from your games, what opponents at your level actually play (Lichess explorer), drill mode with spaced repetition, deviation detection.
+- Advanced opening trainer: what opponents at your level actually play (Lichess explorer), drill mode with spaced repetition, deviation detection.
 - Clock-management insights.
 
 ## License

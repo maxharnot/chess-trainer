@@ -18,13 +18,16 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
   // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
   if (v !== 'grozby') TT.cg.setAutoShapes([]);
+  if (v !== 'debiuty') O.cg.setAutoShapes([]);
   for (const x of views) $('v-' + x).hidden = x !== v;
   if (v === 'grozby') TT.cg.setAutoShapes(TT.shapes);
+  // the board was measured while hidden: re-measure on the next frame before drawing arrows again
+  if (v === 'debiuty') O.data ? requestAnimationFrame(() => { O.cg.redrawAll(); O.cg.setAutoShapes(O.shapes); }) : loadOpening();
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'dzis') loadToday();
   if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
@@ -62,7 +65,7 @@ async function loadToday() {
 }
 function syncText(s, last) {
   let t = s.msg || '';
-  if (['analyse', 'lines', 'mine', 'threats'].includes(s.state)) t = `${s.msg} (w tle)`;
+  if (['analyse', 'lines', 'mine', 'openings', 'threats'].includes(s.state)) t = `${s.msg} (w tle)`;
   if (s.state === 'idle') t = last ? `Ostatnio: ${last.replace('T', ' ')}` : 'Jeszcze nie synchronizowano.';
   $('syncMsg').textContent = t;
 }
@@ -84,6 +87,79 @@ function planNext() {
 const PLAN_NAME = { zadania: 'zadania', grozby: '„Co grozi rywal?”', dogrywka: 'dogrywkę' };
 const planDoneMsg = what => { const n = planNext(); return ` <br>Cel ${what} na dziś zrobiony. ` + (n ? `Czas na ${PLAN_NAME[n]} →` : 'Cały plan na dziś wykonany!'); };
 $('startPlan').onclick = () => { planMode = true; location.hash = planNext() || 'zadania'; };
+
+/* ---------------- opening tree ---------------- */
+const O = { color: 'w', speed: '', path: [], data: null, shapes: [], rare: false, cg: null, seq: 0 };
+O.cg = Chessground($('oBoard'), { movable: { free: false, showDests: true }, draggable: { showGhost: true }, animation: { duration: 150 } });
+const RARE = 2;  // moves played fewer times than this are folded away
+const fmtEval = cp => cp == null ? '–' : Math.abs(cp) >= 1000 ? (cp > 0 ? '+10+' : '−10+') : (cp > 0 ? '+' : cp < 0 ? '−' : '') + (Math.abs(cp) / 100).toFixed(2);
+const gamesWord = n => n === 1 ? 'partia' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'partie' : 'partii';
+async function loadOpening() {
+  const seq = ++O.seq;  // fast clicking: only the latest answer may draw
+  if (!O.data) $('oMsg').textContent = 'Buduję drzewo z Twoich partii…';
+  const d = await api(`/api/openings?color=${O.color}&speed=${O.speed}&path=${encodeURIComponent(O.path.join(' '))}`);
+  if (seq !== O.seq) return;
+  if (!d.node && O.path.length) { O.path.pop(); return loadOpening(); }  // e.g. the speed filter has no such line
+  O.data = d; drawOpening();
+}
+function drawOpening() {
+  const d = O.data, n = d.node, ch = new Chess(d.fen);
+  $('oW').classList.toggle('on', O.color === 'w'); $('oB').classList.toggle('on', O.color === 'b');
+  // breadcrumb: every move jumps back to that position
+  const parts = d.sans.map((s, i) => (i % 2 === 0 ? `<span class="mn">${i / 2 + 1}.</span>` : '') + `<a href="#" data-i="${i + 1}">${esc(s)}</a>`);
+  $('oCrumbs').innerHTML = `<a href="#" data-i="0">Start</a> ` + parts.join(' ');
+  $('oBack').disabled = !O.path.length;
+  const last = O.path.length ? O.path[O.path.length - 1] : null;
+  const kids = d.children, shown = O.rare ? kids : kids.filter(k => k.games >= RARE);
+  const total = kids.reduce((a, k) => a + k.games, 0);
+  O.cg.set({ fen: d.fen, orientation: colorName(O.color), turnColor: colorName(ch.turn()), lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : undefined,
+    check: ch.inCheck(), movable: { color: colorName(ch.turn()), dests: dests(ch), events: { after: onOpeningMove } } });
+  // arrows for the moves from the tree, thicker = played more often
+  O.shapes = shown.slice(0, 6).map(k => { const u = k.path.split(' ').pop(); return { orig: u.slice(0, 2), dest: u.slice(2, 4), brush: d.my_turn ? 'blue' : 'paleGrey', modifiers: { lineWidth: 4 + Math.round(10 * k.games / total) } }; });
+  O.cg.setAutoShapes(O.shapes);
+  if (!n) { $('oSum').textContent = ''; $('oRows').innerHTML = ''; $('oMsg').textContent = 'Brak partii w tym tempie.'; $('oRare').hidden = true; return; }
+  const best = n.best_san ? ` · Stockfish: <b>${esc(n.best_san)}</b>` : '';
+  $('oSum').innerHTML = `<b>${n.games}</b> ${gamesWord(n.games)} · wynik <b>${n.score}%</b> (+${n.wins} =${n.draws} −${n.losses}) · ocena <b>${fmtEval(n.eval_cp)}</b>${best}`;
+  let msg = '';
+  if (!kids.length) msg = d.sans.length >= d.max_ply ? 'Drzewo kończy się na 12. ruchu.' : 'Tu kończą się Twoje partie w tym wariancie.';
+  else if (d.my_turn) msg = 'Twój ruch: tak grałeś w tej pozycji.';
+  else msg = 'Ruch rywala: tak odpowiadali Twoi przeciwnicy.';
+  if (d.my_turn && n.best_san && !kids.some(k => k.best)) msg += ` Ruchu polecanego przez Stockfisha (${esc(n.best_san)}) nie grałeś ani razu.`;
+  $('oMsg').innerHTML = msg;
+  $('oRows').innerHTML = shown.map(k => {
+    const w = 100 * k.wins / k.games, dr = 100 * k.draws / k.games;
+    let note = '';
+    if (k.best) note = '<span class="pill" style="background:var(--ok)">Stockfish</span>';
+    else if (d.my_turn && k.delta != null && k.delta <= -50) note = `<span class="pill" style="background:var(--bad)" title="Ocena spada o ${(-k.delta / 100).toFixed(2)}">${fmtEval(k.delta)}</span>`;
+    else if (!d.my_turn && k.delta != null && k.delta >= 50) note = `<span class="pill" style="background:#3b82c4" title="Ten ruch rywala oddaje ${(k.delta / 100).toFixed(2)}">błąd rywala</span>`;
+    if (k.games >= 5 && k.score < 40 && k.eval_cp != null && k.eval_cp >= 0) note += ' <span class="pill" style="background:#8a5a00" title="Pozycja w porządku, ale wynik słaby: punkty uciekają później">tracisz punkty</span>';
+    return `<tr class="click" data-u="${k.path.split(' ').pop()}"><td><b>${esc(k.san)}</b></td><td class="n">${k.games}</td>
+      <td><div class="wdl" title="+${k.wins} =${k.draws} −${k.losses}"><i class="w" style="width:${w}%"></i><i class="d" style="width:${dr}%"></i><i class="l"></i></div> ${k.score}%</td>
+      <td class="n">${fmtEval(k.eval_cp)}</td><td>${note}</td></tr>`;
+  }).join('');
+  const hidden = kids.length - shown.length;
+  $('oRare').hidden = !hidden && !O.rare;
+  $('oRare').textContent = O.rare ? 'Ukryj rzadkie ruchy' : `Pokaż rzadkie ruchy (${hidden}, po 1 partii)`;
+}
+function onOpeningMove(orig, dest) {
+  const u = O.data.children.map(k => k.path.split(' ').pop()).find(x => x.slice(0, 4) === orig + dest);
+  if (u) { O.path.push(u); loadOpening(); return; }
+  const ch = new Chess(O.data.fen), mv = ch.move({ from: orig, to: dest, promotion: 'q' });
+  $('oMsg').textContent = `${mv ? mv.san : 'Tego ruchu'} nie było w Twoich partiach w tej pozycji.`;
+  setTimeout(() => drawOpening(), 900);  // put the piece back (and restore turnColor, see chessground pitfall)
+}
+$('oRows').onclick = e => { const tr = e.target.closest('tr[data-u]'); if (tr) { O.path.push(tr.dataset.u); loadOpening(); } };
+$('oCrumbs').onclick = e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); O.path = O.path.slice(0, +a.dataset.i); loadOpening(); };
+$('oBack').onclick = () => { if (O.path.length) { O.path.pop(); loadOpening(); } };
+$('oStart').onclick = () => { O.path = []; loadOpening(); };
+$('oW').onclick = () => { if (O.color !== 'w') { O.color = 'w'; O.path = []; loadOpening(); } };
+$('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loadOpening(); } };
+$('oSpeed').onchange = () => { O.speed = $('oSpeed').value; loadOpening(); };
+$('oRare').onclick = () => { O.rare = !O.rare; drawOpening(); };
+document.addEventListener('keydown', e => {
+  if (location.hash !== '#debiuty' || e.target.closest('input,select,textarea')) return;
+  if (e.key === 'ArrowLeft') $('oBack').click();
+});
 
 /* ---------------- puzzles ---------------- */
 const P = { cur: null, ch: null, tries: 0, done: false, cg: null, idx: 0, live: false, expected: null, busy: false };
