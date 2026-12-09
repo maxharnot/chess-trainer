@@ -27,7 +27,7 @@ function show() {
   for (const x of views) $('v-' + x).hidden = x !== v;
   if (v === 'grozby') TT.cg.setAutoShapes(TT.shapes);
   // the board was measured while hidden: re-measure on the next frame before drawing arrows again
-  if (v === 'debiuty') O.data ? requestAnimationFrame(() => { O.cg.redrawAll(); O.cg.setAutoShapes(O.shapes); }) : loadOpening();
+  if (v === 'debiuty') O.data ? requestAnimationFrame(() => { O.cg.redrawAll(); if (!D.on) O.cg.setAutoShapes(O.shapes); }) : loadOpening();
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'dzis') loadToday();
   if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
@@ -133,10 +133,12 @@ function drawOpening() {
     else if (d.my_turn && k.delta != null && k.delta <= -50) note = `<span class="pill" style="background:var(--bad)" title="Ocena spada o ${(-k.delta / 100).toFixed(2)}">${fmtEval(k.delta)}</span>`;
     else if (!d.my_turn && k.delta != null && k.delta >= 50) note = `<span class="pill" style="background:#3b82c4" title="Ten ruch rywala oddaje ${(k.delta / 100).toFixed(2)}">błąd rywala</span>`;
     if (k.games >= 5 && k.score < 40 && k.eval_cp != null && k.eval_cp >= 0) note += ' <span class="pill" style="background:#8a5a00" title="Pozycja w porządku, ale wynik słaby: punkty uciekają później">tracisz punkty</span>';
-    return `<tr class="click" data-u="${k.path.split(' ').pop()}"><td><b>${esc(k.san)}</b></td><td class="n">${k.games}</td>
+    return `<tr class="click" data-u="${k.path.split(' ').pop()}"><td><b>${esc(k.san)}</b></td><td class="n">${k.games}</td><td class="n li" data-u="${k.path.split(' ').pop()}"></td>
       <td><div class="wdl" title="+${k.wins} =${k.draws} −${k.losses}"><i class="w" style="width:${w}%"></i><i class="d" style="width:${dr}%"></i><i class="l"></i></div> ${k.score}%</td>
       <td class="n">${fmtEval(k.eval_cp)}</td><td>${note}</td></tr>`;
   }).join('');
+  loadLichess(d);
+  loadDue();
   const hidden = kids.length - shown.length;
   $('oRare').hidden = !hidden && !O.rare;
   $('oRare').textContent = O.rare ? 'Ukryj rzadkie ruchy' : `Pokaż rzadkie ruchy (${hidden}, po 1 partii)`;
@@ -148,6 +150,27 @@ function onOpeningMove(orig, dest) {
   $('oMsg').textContent = `${mv ? mv.san : 'Tego ruchu'} nie było w Twoich partiach w tej pozycji.`;
   setTimeout(() => drawOpening(), 900);  // put the piece back (and restore turnColor, see chessground pitfall)
 }
+// Lichess column + moves the tree does not have, fetched after the tree so a slow network never blocks it
+async function loadLichess(d) {
+  const seq = O.seq, li = await api(`/api/explorer?color=${O.color}&path=${encodeURIComponent(d.path)}`);
+  if (seq !== O.seq || O.data !== d) return;
+  if (!li.available) {
+    $('oLi').innerHTML = li.reason === 'no_token' ? '<span class="muted">Statystyki Lichess: dodaj token w <a href="#ustawienia">Ustawieniach</a>.</span>' : `<span class="muted">${esc(li.reason)}</span>`;
+    return;
+  }
+  const by = Object.fromEntries(li.moves.map(m => [m.uci, m]));
+  document.querySelectorAll('#oRows td.li').forEach(td => { const m = by[td.dataset.u]; td.textContent = m ? Math.round(100 * m.share) + '%' : '–'; });
+  const mine = new Set(d.children.map(k => k.path.split(' ').pop()));
+  const other = li.moves.filter(m => !mine.has(m.uci) && m.share >= 0.03);
+  const name = li.opening ? `<b>${esc(li.eco || '')} ${esc(li.opening)}</b> · ` : '';
+  $('oLi').innerHTML = `${name}<span class="muted">${esc(li.label)}: ${li.total.toLocaleString('pl-PL')} partii.</span>` +
+    (other.length ? `<br>${d.my_turn ? 'Grają tu też' : 'Rywale grają też'} (nie było w Twoich partiach): ` +
+      other.map(m => `<b>${esc(m.san)}</b> ${Math.round(100 * m.share)}%`).join(', ') : '');
+}
+async function loadDue() {
+  const s = await api(`/api/drill/stats?color=${O.color}`);
+  $('oDue').textContent = s.n ? `Trening ${O.color === 'w' ? 'białymi' : 'czarnymi'}: ${s.n} pozycji ćwiczonych, ${s.solid} pewnych, ${s.due} do powtórki dziś.` : '';
+}
 $('oRows').onclick = e => { const tr = e.target.closest('tr[data-u]'); if (tr) { O.path.push(tr.dataset.u); loadOpening(); } };
 $('oCrumbs').onclick = e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); O.path = O.path.slice(0, +a.dataset.i); loadOpening(); };
 $('oBack').onclick = () => { if (O.path.length) { O.path.pop(); loadOpening(); } };
@@ -157,9 +180,109 @@ $('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loa
 $('oSpeed').onchange = () => { O.speed = $('oSpeed').value; loadOpening(); };
 $('oRare').onclick = () => { O.rare = !O.rare; drawOpening(); };
 document.addEventListener('keydown', e => {
-  if (location.hash !== '#debiuty' || e.target.closest('input,select,textarea')) return;
+  if (location.hash !== '#debiuty' || D.on || e.target.closest('input,select,textarea')) return;
   if (e.key === 'ArrowLeft') $('oBack').click();
 });
+
+/* ---------------- opening drill ---------------- */
+const D = { on: false, start: [], path: [], first: true, busy: false, clean: 0, moves: 0, seq: 0 };
+const chessAt = path => { const ch = new Chess(); for (const u of path) ch.move(moveObj(u)); return ch; };
+const myColor = () => O.color;
+function drillBoard(lastUci, movable) {
+  const ch = chessAt(D.path);
+  O.cg.set({ fen: ch.fen(), orientation: colorName(O.color), turnColor: colorName(ch.turn()), lastMove: lastUci ? sqs(lastUci) : undefined, check: ch.inCheck(),
+    movable: movable ? { color: colorName(ch.turn()), dests: dests(ch), events: { after: onDrillMove } } : { color: undefined, dests: new Map() } });
+  O.cg.setAutoShapes([]);
+}
+function drillLine() {
+  const ch = new Chess(), sans = [];
+  for (const u of D.path) sans.push(ch.move(moveObj(u)).san);
+  $('dLine').textContent = sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s).join(' ') || 'Pozycja startowa';
+}
+function drillStart(from) {
+  D.on = true; D.start = [...from]; D.path = [...from]; D.clean = 0; D.moves = 0; D.seq++;
+  $('oPanel').hidden = true; $('dPanel').hidden = false;
+  drillStep();
+}
+function drillExit() {
+  D.on = false; D.seq++;
+  $('oPanel').hidden = false; $('dPanel').hidden = true;
+  loadOpening();
+}
+async function drillStep() {
+  const seq = D.seq, ch = chessAt(D.path), q = `color=${O.color}&path=${encodeURIComponent(D.path.join(' '))}`;
+  drillLine();
+  $('dShow').hidden = true;
+  if (ch.turn() === myColor()) {
+    const r = await api(`/api/drill/rep?${q}`);
+    if (seq !== D.seq) return;
+    if (!r.rep) return drillEnd('Tu nie masz jeszcze swojej teorii (za mało partii z tej pozycji).');
+    return drillWait();
+  }
+  $('dStage').textContent = 'Ruch rywala…'; drillBoard(D.path[D.path.length - 1], false);
+  const [o] = await Promise.all([api(`/api/drill/opp?${q}`), new Promise(r => setTimeout(r, 450))]);
+  if (seq !== D.seq) return;
+  if (o.uci) {
+    D.path.push(o.uci); drillBoard(o.uci, false); drillLine();
+    $('dMsg').innerHTML = `Rywal: <b>${esc(o.san)}</b> <span class="muted small">(${esc(o.source)})</span>` + (o.opening ? `<br><span class="muted small">${esc(o.opening)}</span>` : '');
+  }
+  if (o.end) return drillEnd(o.end + (o.suggest_san ? ` Stockfish poleca tu <b>${esc(o.suggest_san)}</b>.` : ''), true);
+  drillWait();
+}
+function drillWait() {
+  D.first = true; D.busy = false;
+  $('dStage').textContent = 'Twój ruch'; $('dShow').hidden = false;
+  drillBoard(D.path[D.path.length - 1], true);
+}
+async function drillAnswer(uci) {
+  const seq = D.seq;
+  D.busy = true;
+  const r = await api('/api/drill/answer', { color: O.color, path: D.path.join(' '), uci, first: D.first });
+  if (seq !== D.seq) return null;
+  return r;
+}
+async function onDrillMove(orig, dest) {
+  if (D.busy) return;
+  const ch = chessAt(D.path), uci = orig + dest + promoFor(ch, orig, dest);
+  $('dMsg').textContent = 'Sprawdzam…';
+  const r = await drillAnswer(uci);
+  if (!r) return;
+  const fix = r.fix ? `<br><span class="small">Uwaga: w partiach grałeś tu <b>${esc(r.was_san)}</b> (ocena ${fmtEval(r.was_delta)}). To poprawka Stockfisha.</span>` : '';
+  if (r.result === 'ok') {
+    D.moves++; if (D.first) D.clean++;
+    D.path.push(uci);
+    $('dStage').textContent = 'Dobrze!'; $('dShow').hidden = true;
+    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>${fix}`;
+    drillBoard(uci, false); drillLine();
+    const seq = D.seq;
+    setTimeout(() => { if (seq === D.seq) drillStep(); }, r.fix ? 1600 : 500);
+    return;
+  }
+  D.first = false; D.busy = false;
+  if (r.result === 'alt') $('dMsg').innerHTML = `<b>${esc(r.san)}</b> też jest dobre, ale to nie Twój ruch w tej pozycji. Spróbuj swojego.`;
+  else if (r.result === 'wrong') $('dMsg').innerHTML = `<b class="bad">✗ ${esc(r.san)}</b>: ocena spada o ${(r.loss / 100).toFixed(1)}` + (r.punish_san ? `, rywal odpowiada <b>${esc(r.punish_san)}</b>` : '') + '. Spróbuj jeszcze raz.';
+  else $('dMsg').textContent = 'Nie udało się sprawdzić ruchu.';
+  drillBoard(D.path[D.path.length - 1], true);
+}
+$('dShow').onclick = async () => {
+  if (D.busy) return;
+  const r = await drillAnswer('');
+  if (!r || !r.expected_uci) return;
+  D.first = false; D.busy = false;
+  const fix = r.fix ? ` W partiach grałeś <b>${esc(r.was_san)}</b> (${fmtEval(r.was_delta)}), to poprawka Stockfisha.` : '';
+  $('dMsg').innerHTML = `Twój ruch: <b>${esc(r.expected_san)}</b>. Zagraj go.${fix}`;
+  O.cg.setAutoShapes([{ orig: r.expected_uci.slice(0, 2), dest: r.expected_uci.slice(2, 4), brush: 'green' }]);
+};
+function drillEnd(text, keepMsg) {
+  D.busy = true; $('dShow').hidden = true;
+  drillBoard(D.path[D.path.length - 1], false);
+  $('dStage').textContent = 'Koniec linii';
+  const score = D.moves ? `<br><b>${D.clean}/${D.moves}</b> ruchów bez błędu.` : '';
+  $('dMsg').innerHTML = (keepMsg ? $('dMsg').innerHTML + '<br>' : '') + text + score;
+}
+$('oDrill').onclick = () => drillStart(O.path);
+$('dAgain').onclick = () => drillStart(D.start);
+$('dExit').onclick = drillExit;
 
 /* ---------------- puzzles ---------------- */
 const P = { cur: null, ch: null, tries: 0, done: false, cg: null, idx: 0, live: false, expected: null, busy: false };
@@ -618,11 +741,18 @@ async function loadStats() {
 }
 
 /* ---------------- settings ---------------- */
-async function loadSettings() { const s = await api('/api/settings'); $('sMin').value = s.daily_minutes; $('sUser').value = s.username; }
+async function loadSettings() {
+  const s = await api('/api/settings'); $('sMin').value = s.daily_minutes; $('sUser').value = s.username;
+  $('sLi').value = ''; $('sLi').placeholder = s.lichess_token_set ? 'zapisany (wpisz nowy, żeby zmienić)' : 'lip_…';
+}
 $('setForm').onsubmit = async e => {
   e.preventDefault();
-  await api('/api/settings', { daily_minutes: $('sMin').value, username: $('sUser').value.trim() });
-  $('sMsg').textContent = 'Zapisano.';
+  const body = { daily_minutes: $('sMin').value, username: $('sUser').value.trim() };
+  if ($('sLi').value.trim()) body.lichess_token = $('sLi').value.trim();
+  $('sMsg').textContent = body.lichess_token ? 'Sprawdzam token w Lichess…' : '';
+  const r = await api('/api/settings', body);
+  $('sMsg').textContent = r.error ? r.error : 'Zapisano.' + (body.lichess_token ? ' Token Lichess działa.' : '');
+  if (!r.error) loadSettings();
 };
 
 show();
