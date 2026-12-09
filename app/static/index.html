@@ -99,6 +99,7 @@
   <div class="play">
     <div class="boardwrap"><div id="oBoard" class="cg-wrap"></div></div>
     <aside class="panel">
+      <div id="oPanel">
       <div class="row between wrap">
         <div class="seg" role="group" aria-label="Kolor">
           <button id="oW" class="on">Białymi</button><button id="oB">Czarnymi</button>
@@ -106,12 +107,27 @@
         <select id="oSpeed" aria-label="Tempo"><option value="">Wszystkie tempa</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
       </div>
       <div class="crumbs" id="oCrumbs"></div>
-      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button></div>
+      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button></div>
+      <p class="muted small" id="oDue"></p>
       <p class="osum" id="oSum"></p>
       <div class="msg small" id="oMsg"></div>
-      <table class="otree"><thead><tr><th>Ruch</th><th class="n">Partie</th><th>Wynik</th><th class="n">Ocena</th><th></th></tr></thead><tbody id="oRows"></tbody></table>
+      <table class="otree"><thead><tr><th>Ruch</th><th class="n">Partie</th><th class="n" title="Lichess 1200–1600, bullet i blitz: jak często grany">Lichess</th><th>Wynik</th><th class="n">Ocena</th><th></th></tr></thead><tbody id="oRows"></tbody></table>
       <p><button id="oRare" class="linkish" hidden></button></p>
+      <div id="oLi" class="small"></div>
       <p class="muted small">Drzewo z Twoich partii (pierwsze 12 ruchów). Wynik = Twoje punkty w procentach. Ocena Stockfisha jest zawsze z Twojej strony: plus = lepiej dla Ciebie. Kliknij ruch w tabeli albo zagraj go na planszy.</p>
+      </div>
+      <div id="dPanel" hidden>
+        <span class="tag">Trening debiutu</span>
+        <h2 id="dStage"></h2>
+        <p class="muted" id="dLine"></p>
+        <div class="msg" id="dMsg"></div>
+        <div class="row wrap">
+          <button id="dShow">Pokaż ruch</button>
+          <button class="primary" id="dAgain">Nowa linia</button>
+          <button id="dExit">Wróć do drzewa</button>
+        </div>
+        <p class="muted small">Aplikacja gra za rywala ruchy, które najczęściej spotykasz: z Twoich partii i z Lichess (1200–1600). Ty grasz swój repertuar z pamięci. Repertuar to ruch, który najczęściej grasz w tej pozycji; jeśli Stockfish uznaje go za błąd, trenujesz jego poprawkę. Pozycje z błędem wracają do powtórki.</p>
+      </div>
     </aside>
   </div>
 </section>
@@ -194,6 +210,8 @@
   <form id="setForm" class="panel narrow">
     <label>Minut treningu dziennie<input type="number" min="5" max="120" step="5" id="sMin"></label>
     <label>Nick na chess.com<input type="text" id="sUser"></label>
+    <label>Token Lichess (statystyki debiutów)<input type="password" id="sLi" autocomplete="off" placeholder="lip_…"></label>
+    <p class="muted small" id="sLiHelp">Załóż go na <a href="https://lichess.org/account/oauth/token" target="_blank" rel="noopener">lichess.org/account/oauth/token</a>: wpisz dowolny opis i nie zaznaczaj żadnych uprawnień. Token zostaje tylko na tym komputerze.</p>
     <button class="primary" type="submit">Zapisz</button>
     <p class="muted small" id="sMsg"></p>
   </form>

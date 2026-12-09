@@ -2,7 +2,7 @@
 import json, datetime, os, threading, webbrowser
 import chess, chess.engine
 from flask import Flask, jsonify, request, send_from_directory
-from . import db, sync, openings
+from . import db, sync, openings, explorer, drill
 from .engine import play_engine, score_cp
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -266,6 +266,59 @@ def opening_node():
     sp = request.args.get("speed", "")
     return jsonify(openings.node(color, request.args.get("path", ""), sp if sp in ("bullet", "blitz", "rapid") else ""))
 
+def _cp(): return "b" if request.args.get("color", request.json.get("color") if request.is_json else "") == "b" else "w"
+
+@app.get("/api/explorer")
+def explorer_moves():
+    if not explorer.token():
+        return jsonify(available=False, reason="no_token")
+    b = drill.board_at(request.args.get("path", ""))
+    m = explorer.moves(b, chess.WHITE if _cp() == "w" else chess.BLACK)
+    if m is None:
+        return jsonify(available=False, reason=explorer.STATE["error"] or "Brak danych z Lichess.")
+    return jsonify(available=True, **m)
+
+@app.get("/api/drill/opp")
+def drill_opp():
+    return jsonify(drill.opponent_move(_cp(), " ".join(request.args.get("path", "").split())))
+
+@app.get("/api/drill/rep")
+def drill_rep():
+    rep = drill.repertoire(_cp(), " ".join(request.args.get("path", "").split()))
+    return jsonify(rep=rep is not None)
+
+@app.post("/api/drill/answer")
+def drill_answer():
+    j = request.json; color = _cp(); path = " ".join(j.get("path", "").split())
+    res = drill.judge(color, path, j.get("uci", ""))
+    if res["result"] == "invalid" or not j.get("first"):
+        return jsonify(res)
+    # only the first try at a position counts; "also good" moves neither raise nor reset the card
+    cid = f"{color}:{path}"
+    c = db.one("SELECT * FROM opening_cards WHERE id=?", (cid,))
+    if not c:
+        db.exec_("INSERT INTO opening_cards(id,color,path,san,expected_san,created,due) VALUES(?,?,?,?,?,?,?)",
+                 (cid, color, path, " ".join(openings.node(color, path)["sans"]), res["expected_san"], now(), db.today()))
+        c = db.one("SELECT * FROM opening_cards WHERE id=?", (cid,))
+    ok = res["result"] == "ok"
+    if res["result"] == "alt":
+        box, due = c["box"], c["due"] or db.today()
+    else:
+        box = min(c["box"] + 1, len(INTERVALS) - 1) if ok else 0
+        due = add_days(INTERVALS[c["box"]]) if ok else db.today()
+    db.exec_("UPDATE opening_cards SET box=?, due=?, seen=seen+1, correct=correct+?, expected_san=?, last_ts=? WHERE id=?",
+             (box, due, int(ok), res["expected_san"], now(), cid))
+    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok,detail) VALUES('opening',?,?,?,?,?)",
+             (cid, now(), db.today(), int(ok), json.dumps({"played": res.get("san"), "result": res["result"]})))
+    res.update(box=box, due=due)
+    return jsonify(res)
+
+@app.get("/api/drill/stats")
+def drill_stats():
+    color = _cp()
+    r = db.one("SELECT COUNT(*) n, COALESCE(SUM(due<=?),0) due, COALESCE(SUM(box>=3),0) solid FROM opening_cards WHERE color=?", (db.today(), color))
+    return jsonify(r)
+
 @app.post("/api/sync")
 def do_sync():
     started = sync.run_sync(fetch=True)
@@ -276,7 +329,14 @@ def settings():
     if request.method == "POST":
         for k in ("daily_minutes", "username", "defender_elo"):
             if k in request.json: db.set_setting(k, request.json[k])
-    return jsonify({k: db.setting(k) for k in ("daily_minutes", "username", "defender_elo")})
+        if "lichess_token" in request.json:
+            tok = (request.json["lichess_token"] or "").strip()
+            err = explorer.check_token(tok) if tok else None
+            if err: return jsonify(error=err), 400
+            db.set_setting("lichess_token", tok)
+    out = {k: db.setting(k) for k in ("daily_minutes", "username", "defender_elo")}
+    out["lichess_token_set"] = bool(explorer.token())  # the token itself never goes back to the page
+    return jsonify(out)
 
 def port_in_use(port):
     import socket
