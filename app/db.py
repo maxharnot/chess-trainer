@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS opening_nodes(
   PRIMARY KEY(color, speed, path)
 );
 CREATE INDEX IF NOT EXISTS opening_parent ON opening_nodes(color, parent);
+CREATE TABLE IF NOT EXISTS explorer_cache(key TEXT PRIMARY KEY, json TEXT, fetched TEXT);
+CREATE TABLE IF NOT EXISTS opening_cards(
+  id TEXT PRIMARY KEY, color TEXT, path TEXT, san TEXT, expected_san TEXT, created TEXT,
+  box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
+);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """
