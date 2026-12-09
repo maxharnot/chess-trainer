@@ -66,3 +66,11 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .cal i.l1{background:#f6d36b}.cal i.l2{background:#e8a317}.cal i.l3{background:#5fa777}.cal i.l4{background:#1f4d36}
 .hist{font-size:13px;color:var(--mute)}
 .motif.tk{cursor:default}.motif.tk:hover{border-color:var(--line)}
+
+/* opening tree */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;margin:0}.seg button.on{background:var(--acc);color:#222;font-weight:700}
+.crumbs{margin:14px 0 8px;line-height:1.9;font-size:15px}.crumbs a{color:var(--ink);text-decoration:none;padding:1px 4px;border-radius:5px}.crumbs a:hover{background:color-mix(in srgb,var(--acc) 20%,transparent)}.crumbs a:last-child{font-weight:700}.crumbs .mn{color:var(--mute);margin-left:4px}
+.osum{margin:12px 0 0}
+.otree td{white-space:nowrap}.otree td.n,.otree th.n{text-align:right}.otree tr.click{cursor:pointer}.otree tr.click:hover td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.wdl{display:inline-flex;width:90px;height:10px;border-radius:99px;overflow:hidden;vertical-align:middle;background:var(--bad)}.wdl i{display:block;height:100%}.wdl .w{background:var(--ok)}.wdl .d{background:#9aa39d}.wdl .l{flex:1}
+.linkish{background:none;border:0;color:var(--acc);padding:0;cursor:pointer;text-decoration:underline}

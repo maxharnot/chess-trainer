@@ -17,6 +17,7 @@
     <a href="#zadania" data-v="zadania">Zadania</a>
     <a href="#grozby" data-v="grozby">Groźby</a>
     <a href="#dogrywka" data-v="dogrywka">Dogrywka</a>
+    <a href="#debiuty" data-v="debiuty">Debiuty</a>
     <a href="#postepy" data-v="postepy">Postępy</a>
     <a href="#ustawienia" data-v="ustawienia">Ustawienia</a>
   </nav>
@@ -89,6 +90,28 @@
       </div>
       <p class="muted small" id="tBox"></p>
       <p class="muted small">Najpierw pokaż na planszy ruch, którym grozi rywal (przesuń jego bierkę). Potem zagraj swój ruch, po którym ta groźba nie działa. Ocenia Stockfish: liczy się każda groźba i każda obrona prawie tak dobra jak najlepsza.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- DEBIUTY -->
+<section id="v-debiuty" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="oBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <div class="row between wrap">
+        <div class="seg" role="group" aria-label="Kolor">
+          <button id="oW" class="on">Białymi</button><button id="oB">Czarnymi</button>
+        </div>
+        <select id="oSpeed" aria-label="Tempo"><option value="">Wszystkie tempa</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
+      </div>
+      <div class="crumbs" id="oCrumbs"></div>
+      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button></div>
+      <p class="osum" id="oSum"></p>
+      <div class="msg small" id="oMsg"></div>
+      <table class="otree"><thead><tr><th>Ruch</th><th class="n">Partie</th><th>Wynik</th><th class="n">Ocena</th><th></th></tr></thead><tbody id="oRows"></tbody></table>
+      <p><button id="oRare" class="linkish" hidden></button></p>
+      <p class="muted small">Drzewo z Twoich partii (pierwsze 12 ruchów). Wynik = Twoje punkty w procentach. Ocena Stockfisha jest zawsze z Twojej strony: plus = lepiej dla Ciebie. Kliknij ruch w tabeli albo zagraj go na planszy.</p>
     </aside>
   </div>
 </section>
