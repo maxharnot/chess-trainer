@@ -17,6 +17,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Multi-move combinations with alternative-move acceptance (#1), stale-server fix (#2), progress tracker with mastery/motifs/calendar/game impact (#3), hidden combination length (#4).
 - Bug fixes: free play from a puzzle (#7), defender Elo no longer weakens later analysis (#6).
 - "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
+- Opening weak spots (roadmap item 1, part 3): repairs with "keep my move", missing theory against popular Lichess replies with Stockfish "new theory" in the drill, good-position-poor-result lines with the games.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
@@ -27,7 +28,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - ~~What opponents at his level actually play: Lichess opening explorer API (`explorer.lichess.ovh/lichess`, filter ratings 1200–1600, speeds bullet/blitz). chess.com has no explorer API.~~ Done; the explorer needs a Lichess token since 2025.
 - ~~Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).~~ Done. Follow-ups: count drill moves in the daily plan, a "due only" drill that starts at due positions.
 - Deviation detection: after each synced game, show where he left his repertoire and what it cost (eval drop).
-- Gap finder: lines with the largest point loss (known: Budapest after 3.d5 and 3.dxe5 Ng4 4.Bf4 – main line 4…Nc6 5.Nf3 Bb4+ 6.Nbd2 Qe7), each candidate repair verified by Stockfish.
+- ~~Gap finder: lines with the largest point loss (known: Budapest after 3.d5 and 3.dxe5 Ng4 4.Bf4 – main line 4…Nc6 5.Nf3 Bb4+ 6.Nbd2 Qe7), each candidate repair verified by Stockfish.~~ Done ("Słabe punkty").
 - Opening explanations must come from engine + statistics, not an LLM.
 
 ### 2. "What does the opponent threaten?" trainer – done, possible follow-ups

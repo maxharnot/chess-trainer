@@ -11,7 +11,8 @@ The idea: instead of generic puzzles, find the exact mistakes you keep making (h
 - **"What does your opponent threaten?"** – positions from your games where the opponent had a threat and you ignored it (found with a Stockfish null-move search). First show the threat by moving the opponent's piece, then play a move that deals with it. Any threat or answer that Stockfish rates (almost) as good as the best one is accepted; a wrong answer shows the opponent's punishing reply.
 - **Convert the win** – positions where you were clearly winning but lost or drew. Play them out against Stockfish (adjustable strength, optional clock). Success = mate or holding +8 for three moves; failure = advantage drops below +1.5, draw or flag.
 - **Opening tree** – your repertoire built from your own games, per colour and speed (first 12 moves): games, score and Stockfish eval for every move, the engine's preferred move, your inaccuracies, opponent mistakes, and lines where the position is fine but you still lose points.
-- **Opening drill** – the app plays the opponent with the moves you actually meet (your opponents' choices blended with Lichess games at 1200–1600, bullet and blitz) and you answer with your repertoire from memory. Repertoire moves that Stockfish rates as a mistake are replaced by the engine's repair. Positions you miss come back with spaced repetition. Lichess statistics need a personal Lichess API token (no scopes), set in Settings and stored only locally.
+- **Opening drill** – the app plays the opponent with the moves you actually meet (your opponents' choices blended with Lichess games at 1200–1600, bullet and blitz) and you answer with your repertoire from memory. Repertoire moves that Stockfish rates as a mistake are replaced by the engine's repair. Where your games run out, the line goes on with Stockfish's moves ("new theory") for up to three of your moves. Positions you miss come back with spaced repetition. Any move can be marked as your own choice (★), which beats both your statistics and Stockfish's repair, e.g. to keep a gambit. Lichess statistics need a personal Lichess API token (no scopes), set in Settings and stored only locally.
+- **Opening weak spots** – your frequent moves Stockfish rates half a pawn worse (train the repair or keep your move), popular opponent moves on Lichess you have (almost) never met (prepare an answer), and lines where the position is fine but you score 40% or less (with the games, linked to chess.com).
 - **Daily plan & streaks** – a daily goal (puzzles + threats + one conversion), streak counter and weekly overview.
 - **Progress dashboard** – blunders per game, share of losses from winning positions and rating, week by week.
 
@@ -33,6 +34,7 @@ app/threats.py   "What does your opponent threaten?" mining, explanations and li
 app/openings.py  opening tree from your games (rebuilt after each sync)
 app/explorer.py  Lichess opening explorer client with local cache
 app/drill.py     opening drill: opponent move choice, repertoire, answer judging
+app/gaps.py      opening weak spots (repairs, missing theory, poor results)
 app/explain.py   engine-based explanations (no LLM)
 app/engine.py    Stockfish process wrappers
 app/db.py        SQLite schema and helpers

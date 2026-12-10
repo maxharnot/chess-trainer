@@ -19,7 +19,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings{,/weak,/games,/choice}, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -31,7 +31,11 @@ app/explorer.py  Lichess explorer (1200/1400 buckets, bullet+blitz); needs `lich
                  30-day cache in `explorer_cache`, one request at a time, 60 s pause after 429; moves parsed via SAN
 app/drill.py     opening drill: opponent moves weighted by own-games share + Lichess share (due branches ×3),
                  repertoire = most played move (+ moves ≥25%) unless its stored eval drop ≤ -50 cp → Stockfish's move;
-                 other moves checked live (≤30 cp loss = "also good", no SRS change); cards in `opening_cards` (Leitner)
+                 other moves checked live (≤30 cp loss = "also good", no SRS change); cards in `opening_cards` (Leitner);
+                 `repertoire_choice` (★ / "Zostaję przy") overrides both; beyond own games Stockfish's move (1.5M nodes,
+                 cached in `engine_best`) is the "new theory" for up to 3 of Max's moves
+app/gaps.py      weak spots: repairs (≥3 games, drop ≤ -50 cp), coverage (Lichess ≥10% replies Max met ≤1×, fetched in
+                 a background thread), results (eval ≥0 but score ≤40%, one entry per line)
 app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
