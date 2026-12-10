@@ -132,6 +132,8 @@ function drawOpening() {
     if (k.best) note = '<span class="pill" style="background:var(--ok)">Stockfish</span>';
     else if (d.my_turn && k.delta != null && k.delta <= -50) note = `<span class="pill" style="background:var(--bad)" title="Ocena spada o ${(-k.delta / 100).toFixed(2)}">${fmtEval(k.delta)}</span>`;
     else if (!d.my_turn && k.delta != null && k.delta >= 50) note = `<span class="pill" style="background:#3b82c4" title="Ten ruch rywala oddaje ${(k.delta / 100).toFixed(2)}">błąd rywala</span>`;
+    const u = k.path.split(' ').pop();
+    if (d.my_turn) note = `<button class="star${d.choice === u ? ' on' : ''}" data-star="${u}" title="${d.choice === u ? 'Twój wybór w tej pozycji (kliknij, żeby cofnąć)' : 'Ustaw jako mój ruch w tej pozycji (trening będzie go wymagał)'}">${d.choice === u ? '★' : '☆'}</button> ` + note;
     if (k.games >= 5 && k.score < 40 && k.eval_cp != null && k.eval_cp >= 0) note += ' <span class="pill" style="background:#8a5a00" title="Pozycja w porządku, ale wynik słaby: punkty uciekają później">tracisz punkty</span>';
     return `<tr class="click" data-u="${k.path.split(' ').pop()}"><td><b>${esc(k.san)}</b></td><td class="n">${k.games}</td><td class="n li" data-u="${k.path.split(' ').pop()}"></td>
       <td><div class="wdl" title="+${k.wins} =${k.draws} −${k.losses}"><i class="w" style="width:${w}%"></i><i class="d" style="width:${dr}%"></i><i class="l"></i></div> ${k.score}%</td>
@@ -139,6 +141,7 @@ function drawOpening() {
   }).join('');
   loadLichess(d);
   loadDue();
+  if ($('oGames').open) loadGames();
   const hidden = kids.length - shown.length;
   $('oRare').hidden = !hidden && !O.rare;
   $('oRare').textContent = O.rare ? 'Ukryj rzadkie ruchy' : `Pokaż rzadkie ruchy (${hidden}, po 1 partii)`;
@@ -171,12 +174,83 @@ async function loadDue() {
   const s = await api(`/api/drill/stats?color=${O.color}`);
   $('oDue').textContent = s.n ? `Trening ${O.color === 'w' ? 'białymi' : 'czarnymi'}: ${s.n} pozycji ćwiczonych, ${s.solid} pewnych, ${s.due} do powtórki dziś.` : '';
 }
-$('oRows').onclick = e => { const tr = e.target.closest('tr[data-u]'); if (tr) { O.path.push(tr.dataset.u); loadOpening(); } };
+$('oRows').onclick = async e => {
+  const star = e.target.closest('[data-star]');
+  if (star) {  // pick / unpick Max's own move for this position
+    const u = O.data.choice === star.dataset.star ? null : star.dataset.star;
+    await api('/api/openings/choice', { color: O.color, path: O.path.join(' '), uci: u });
+    return loadOpening();
+  }
+  const tr = e.target.closest('tr[data-u]'); if (tr) { O.path.push(tr.dataset.u); loadOpening(); }
+};
+// Max's games that reached the position on the board
+async function loadGames() {
+  const seq = O.seq, r = await api(`/api/openings/games?color=${O.color}&speed=${O.speed}&path=${encodeURIComponent(O.path.join(' '))}`);
+  if (seq !== O.seq) return;
+  const res = { win: ['wygrana', 'var(--ok)'], loss: ['porażka', 'var(--bad)'], draw: ['remis', '#9aa39d'] };
+  $('oGamesN').textContent = `(${r.total})`;
+  $('oGamesList').innerHTML = r.games.length ? '<table class="small"><tbody>' + r.games.map(g => `<tr><td>${dateOf(g.end_time)}</td><td>${esc(tcName(g.tc))}</td><td>${esc(g.opp_name || '?')} (${g.opp_rating || '?'})</td>
+    <td><span class="pill" style="background:${res[g.result][1]}">${res[g.result][0]}</span></td><td>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">chess.com ↗</a>` : ''}</td></tr>`).join('') + '</tbody></table>'
+    + (r.total > r.games.length ? `<p class="muted small">Pokazuję ${r.games.length} najnowszych z ${r.total}.</p>` : '') : '<p class="muted small">Brak partii.</p>';
+}
+$('oGames').ontoggle = () => { if ($('oGames').open) loadGames(); };
+
+/* ---------------- weak spots ---------------- */
+let weakPoll = null;
+const moveNo = (path, san) => { const ply = path ? path.split(' ').length : 0; return `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'}${san}`; };
+async function loadWeak() {
+  clearTimeout(weakPoll);
+  const color = O.color, w = await api(`/api/openings/weak?color=${color}`);
+  if ($('wPanel').hidden || color !== O.color) return;
+  $('wTitle').textContent = `Słabe punkty ${color === 'w' ? 'białymi' : 'czarnymi'}`;
+  const btn = (act, path, extra = '', label = '') => `<button data-act="${act}" data-path="${esc(path)}" ${extra}>${label}</button>`;
+  $('wRepairs').innerHTML = w.repairs.length ? w.repairs.map(r => `<div class="wk"><div><span class="wl">${esc(r.line)}</span>: grasz <b>${esc(moveNo(r.path, r.san))}</b> (${r.games}×), Stockfish: <b>${esc(r.best_san || '?')}</b>, ocena ${fmtEval(r.drop)}.</div>
+      <div class="row wrap">${btn('drill', r.path, '', 'Trenuj poprawkę')}${btn('show', r.path, '', 'Pokaż w drzewie')}${btn('keep', r.path, `data-uci="${r.uci}"`, `Zostaję przy ${esc(r.san)}`)}</div></div>`).join('')
+    : '<p class="muted">Nie ma tu Twoich częstych ruchów, które Stockfish uznaje za wyraźnie gorsze.</p>';
+  $('wKept').innerHTML = w.kept.length ? 'Zostajesz przy swoim: ' + w.kept.map(r => `<b>${esc(moveNo(r.path, r.san))}</b> po ${esc(r.line)} <button class="linkish" data-act="unkeep" data-path="${esc(r.path)}">przywróć poprawkę</button>`).join('; ') : '';
+  let cov = '';
+  if (!w.has_token) cov = '<p class="muted">Potrzebny token Lichess (<a href="#ustawienia">Ustawienia</a>).</p>';
+  else {
+    if (w.lichess_error) cov += `<p class="muted">${esc(w.lichess_error)}</p>`;
+    if (w.progress.state === 'running' || w.coverage_missing) cov += `<p class="muted">Sprawdzam pozycje w Lichess: ${w.progress.done}/${w.progress.total || w.coverage_missing}… Lista uzupełnia się sama.</p>`;
+    cov += w.coverage.length ? w.coverage.map(c => `<div class="wk"><div><span class="wl">${esc(c.line)}</span>: tak gra <b>${c.share}%</b> rywali na Lichess, Ty masz ${c.own ? c.own + ' partię' : '0 partii'} (pozycja z ${c.reach_games} Twoich partii).</div>
+        <div class="row wrap">${btn('drill', c.path + ' ' + c.move_uci, '', 'Przygotuj odpowiedź')}${btn('show', c.path, '', 'Pokaż w drzewie')}</div></div>`).join('')
+      : (w.progress.state === 'running' || w.coverage_missing ? '' : '<p class="muted">Na popularne ruchy rywali masz już teorię.</p>');
+  }
+  $('wCover').innerHTML = cov;
+  $('wResults').innerHTML = w.results.length ? w.results.map(r => `<div class="wk"><div><span class="wl">${esc(r.line)}</span>: ocena ${fmtEval(r.eval_cp)}, a wynik ${r.score}% w ${r.games} partiach (${r.lost.toFixed(1)} pkt mniej, niż daje ocena).</div>
+      <div class="row wrap">${btn('games', r.path, '', 'Zobacz partie')}${btn('drill', r.path, '', 'Trenuj dalej')}</div></div>`).join('')
+    : '<p class="muted">Brak linii z dobrą oceną i słabym wynikiem.</p>';
+  if (w.has_token && (w.progress.state === 'running' || w.coverage_missing) && !w.lichess_error) weakPoll = setTimeout(loadWeak, 4000);
+}
+function showWeak(on) {
+  $('wPanel').hidden = !on; $('oPanel').hidden = on;
+  $('wW').classList.toggle('on', O.color === 'w'); $('wB').classList.toggle('on', O.color === 'b');
+  if (on) { $('wRepairs').innerHTML = $('wCover').innerHTML = $('wResults').innerHTML = '<p class="muted">Liczę…</p>'; loadWeak(); }
+  else clearTimeout(weakPoll);
+}
+$('oWeak').onclick = () => showWeak(true);
+$('wBack').onclick = () => showWeak(false);
+$('wPanel').onclick = async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const path = b.dataset.path ? b.dataset.path.split(' ').filter(Boolean) : [];
+  if (b.dataset.act === 'keep' || b.dataset.act === 'unkeep') {
+    await api('/api/openings/choice', { color: O.color, path: path.join(' '), uci: b.dataset.act === 'keep' ? b.dataset.uci : null });
+    return loadWeak();
+  }
+  showWeak(false);
+  O.path = path;
+  if (b.dataset.act === 'drill') return drillStart(path);
+  await loadOpening();
+  if (b.dataset.act === 'games') { $('oGames').open = true; loadGames(); $('oGames').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+};
 $('oCrumbs').onclick = e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); O.path = O.path.slice(0, +a.dataset.i); loadOpening(); };
 $('oBack').onclick = () => { if (O.path.length) { O.path.pop(); loadOpening(); } };
 $('oStart').onclick = () => { O.path = []; loadOpening(); };
 $('oW').onclick = () => { if (O.color !== 'w') { O.color = 'w'; O.path = []; loadOpening(); } };
 $('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loadOpening(); } };
+$('wW').onclick = () => { O.color = 'w'; O.path = []; $('wW').classList.add('on'); $('wB').classList.remove('on'); loadWeak(); };
+$('wB').onclick = () => { O.color = 'b'; O.path = []; $('wB').classList.add('on'); $('wW').classList.remove('on'); loadWeak(); };
 $('oSpeed').onchange = () => { O.speed = $('oSpeed').value; loadOpening(); };
 $('oRare').onclick = () => { O.rare = !O.rare; drawOpening(); };
 document.addEventListener('keydown', e => {
@@ -201,6 +275,7 @@ function drillLine() {
 }
 function drillStart(from) {
   D.on = true; D.start = [...from]; D.path = [...from]; D.clean = 0; D.moves = 0; D.seq++;
+  $('dMsg').textContent = ''; $('dStage').textContent = '…';
   $('oPanel').hidden = true; $('dPanel').hidden = false;
   drillStep();
 }
@@ -216,8 +291,8 @@ async function drillStep() {
   if (ch.turn() === myColor()) {
     const r = await api(`/api/drill/rep?${q}`);
     if (seq !== D.seq) return;
-    if (!r.rep) return drillEnd('Tu nie masz jeszcze swojej teorii (za mało partii z tej pozycji).');
-    return drillWait();
+    if (!r.rep) return drillEnd('Tu kończy się przygotowanie: brak Twoich partii, a ruchów Stockfisha było już dość.');
+    return drillWait(r.source);
   }
   $('dStage').textContent = 'Ruch rywala…'; drillBoard(D.path[D.path.length - 1], false);
   const [o] = await Promise.all([api(`/api/drill/opp?${q}`), new Promise(r => setTimeout(r, 450))]);
@@ -227,11 +302,12 @@ async function drillStep() {
     $('dMsg').innerHTML = `Rywal: <b>${esc(o.san)}</b> <span class="muted small">(${esc(o.source)})</span>` + (o.opening ? `<br><span class="muted small">${esc(o.opening)}</span>` : '');
   }
   if (o.end) return drillEnd(o.end + (o.suggest_san ? ` Stockfish poleca tu <b>${esc(o.suggest_san)}</b>.` : ''), true);
-  drillWait();
+  drillWait(o.rep_source);
 }
-function drillWait() {
+function drillWait(source) {
   D.first = true; D.busy = false;
-  $('dStage').textContent = 'Twój ruch'; $('dShow').hidden = false;
+  $('dStage').textContent = source === 'engine' ? 'Twój ruch (nowa teoria)' : 'Twój ruch'; $('dShow').hidden = false;
+  if (source === 'engine') $('dMsg').innerHTML += '<br><span class="small">Tu kończą się Twoje partie: znajdź ruch Stockfisha albo kliknij „Pokaż ruch” i zapamiętaj go.</span>';
   drillBoard(D.path[D.path.length - 1], true);
 }
 async function drillAnswer(uci) {
@@ -247,15 +323,16 @@ async function onDrillMove(orig, dest) {
   $('dMsg').textContent = 'Sprawdzam…';
   const r = await drillAnswer(uci);
   if (!r) return;
-  const fix = r.fix ? `<br><span class="small">Uwaga: w partiach grałeś tu <b>${esc(r.was_san)}</b> (ocena ${fmtEval(r.was_delta)}). To poprawka Stockfisha.</span>` : '';
+  const at = D.path.join(' ');
+  const fix = r.fix ? `<br><span class="small">Uwaga: w partiach grałeś tu <b>${esc(r.was_san)}</b> (ocena ${fmtEval(r.was_delta)}). To poprawka Stockfisha.</span> ${keepBtn(at, r)}` : '';
   if (r.result === 'ok') {
     D.moves++; if (D.first) D.clean++;
     D.path.push(uci);
     $('dStage').textContent = 'Dobrze!'; $('dShow').hidden = true;
-    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>${fix}`;
+    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>` + (r.source === 'engine' ? ' <span class="small muted">(ruch Stockfisha, nowa teoria)</span>' : '') + fix;
     drillBoard(uci, false); drillLine();
     const seq = D.seq;
-    setTimeout(() => { if (seq === D.seq) drillStep(); }, r.fix ? 1600 : 500);
+    setTimeout(() => { if (seq === D.seq) drillStep(); }, r.fix ? 2500 : 500);
     return;
   }
   D.first = false; D.busy = false;
@@ -269,8 +346,8 @@ $('dShow').onclick = async () => {
   const r = await drillAnswer('');
   if (!r || !r.expected_uci) return;
   D.first = false; D.busy = false;
-  const fix = r.fix ? ` W partiach grałeś <b>${esc(r.was_san)}</b> (${fmtEval(r.was_delta)}), to poprawka Stockfisha.` : '';
-  $('dMsg').innerHTML = `Twój ruch: <b>${esc(r.expected_san)}</b>. Zagraj go.${fix}`;
+  const fix = r.fix ? ` W partiach grałeś <b>${esc(r.was_san)}</b> (${fmtEval(r.was_delta)}), to poprawka Stockfisha. ${keepBtn(D.path.join(' '), r)}` : '';
+  $('dMsg').innerHTML = `Twój ruch: <b>${esc(r.expected_san)}</b>. Zagraj go.${r.source === 'engine' ? ' <span class="small muted">(ruch Stockfisha, nowa teoria)</span>' : ''}${fix}`;
   O.cg.setAutoShapes([{ orig: r.expected_uci.slice(0, 2), dest: r.expected_uci.slice(2, 4), brush: 'green' }]);
 };
 function drillEnd(text, keepMsg) {
@@ -280,6 +357,14 @@ function drillEnd(text, keepMsg) {
   const score = D.moves ? `<br><b>${D.clean}/${D.moves}</b> ruchów bez błędu.` : '';
   $('dMsg').innerHTML = (keepMsg ? $('dMsg').innerHTML + '<br>' : '') + text + score;
 }
+// "I keep my move": Max's choice beats Stockfish's repair in this position from now on
+const keepBtn = (path, r) => `<button class="linkish" data-keep="${esc(path)}" data-uci="${esc(r.was_uci || '')}">Zostaję przy ${esc(r.was_san)}</button>`;
+$('dMsg').onclick = async e => {
+  const b = e.target.closest('[data-keep]'); if (!b || !b.dataset.uci) return;
+  await api('/api/openings/choice', { color: O.color, path: b.dataset.keep, uci: b.dataset.uci });
+  b.outerHTML = `<b>Zapisane: tu trenujesz ${esc(b.textContent.replace('Zostaję przy ', ''))}.</b>`;
+  if (D.path.join(' ') === b.dataset.keep && !D.busy) drillStep();  // still on that position: ask for the kept move
+};
 $('oDrill').onclick = () => drillStart(O.path);
 $('dAgain').onclick = () => drillStart(D.start);
 $('dExit').onclick = drillExit;
