@@ -5,6 +5,8 @@ players around his level play on Lichess. Branches with opening cards due for re
 Max's expected move is his repertoire move: the move he plays most in the position, unless Stockfish's stored
 eval says it costs at least half a pawn, in which case Stockfish's move is the repair. Other moves are judged
 by a live Stockfish search: nearly as good = fine but not the repertoire; worse = a mistake.
+Where Max's games run out, the line goes on with Stockfish's move as "new theory" for up to ENGINE_EXTRA of his
+moves, with opponent moves from Lichess, so gaps such as an unfamiliar popular reply can be prepared too.
 """
 import random
 import chess, chess.engine
@@ -18,6 +20,8 @@ ALT_TOL = 30         # live check: a non-repertoire move within 30 cp of the bes
 MIN_OPP_SHARE = 0.03 # rare Lichess moves are ignored
 DUE_BOOST = 3        # weight factor for branches with cards due today
 CHECK_NODES = 400000
+ENGINE_EXTRA = 3     # beyond his own games, Max's moves come from Stockfish for at most this many moves
+ENGINE_NODES = 1500000
 
 def board_at(path):
     b = chess.Board()
@@ -25,12 +29,80 @@ def board_at(path):
         b.push(chess.Move.from_uci(u))
     return b
 
-def repertoire(color, path):
-    """What Max should play at `path` (his turn), or None when his games give no theory there."""
+def engine_best(b):
+    """Stockfish's move in a position (cached per position): the 'new theory' beyond Max's own games."""
+    key = " ".join(b.fen().split()[:4])
+    r = db.one("SELECT uci, san FROM engine_best WHERE key=?", (key,))
+    if r:
+        return r
+    info = play_engine.analyse(b, chess.engine.Limit(nodes=ENGINE_NODES))
+    pv = info.get("pv")
+    if not pv:
+        return None
+    cp, _ = score_cp(info["score"].pov(b.turn))
+    r = {"uci": pv[0].uci(), "san": b.san(pv[0])}
+    db.exec_("INSERT OR REPLACE INTO engine_best(key, uci, san, cp, nodes) VALUES(?,?,?,?,?)", (key, r["uci"], r["san"], cp, ENGINE_NODES))
+    return r
+
+def _theory_games(color, prefixes):
+    """Games continuing from each prefix (= how much own theory Max has there)."""
+    if not prefixes:
+        return {}
+    q = ",".join("?" * len(prefixes))
+    return {r["parent"]: r["g"] for r in db.rows(f"SELECT parent, SUM(games) g FROM opening_nodes WHERE color=? AND parent IN ({q}) GROUP BY parent",
+                                                  (color, *prefixes))}
+
+def engine_moves_used(color, path):
+    """How many of Max's earlier moves in `path` were played where his games had no theory."""
+    u = path.split()
+    mine = [" ".join(u[:i]) for i in range(len(u)) if (i % 2 == 0) == (color == "w")]
+    g = _theory_games(color, mine)
+    return sum(1 for p in mine if g.get(p, 0) < MIN_REP_GAMES)
+
+def repertoire(color, path, engine=True):
+    """What Max should play at `path` (his turn): from his games, else (engine=True) Stockfish's move
+    for up to ENGINE_EXTRA moves beyond his games. None when there is nothing to drill."""
+    own = _own_repertoire(color, path)
+    if own or not engine:
+        return own
+    b = board_at(path)
+    if b.turn != (chess.WHITE if color == "w" else chess.BLACK) or b.is_game_over():
+        return None
+    if engine_moves_used(color, path) >= ENGINE_EXTRA:
+        return None
+    best = engine_best(b)
+    if not best:
+        return None
+    return {"expected_uci": best["uci"], "expected_san": best["san"], "accepted": [best["uci"]], "fix": False,
+            "was_san": None, "was_delta": None, "games": 0, "source": "engine"}
+
+def choice(color, path):
+    return db.one("SELECT uci, san FROM repertoire_choice WHERE color=? AND path=?", (color, path))
+
+def set_choice(color, path, uci):
+    """Max's explicit repertoire move for a position (None clears it). It wins over his game statistics
+    and over Stockfish's repair, e.g. to keep a gambit the engine rates slightly worse."""
+    if not uci:
+        db.exec_("DELETE FROM repertoire_choice WHERE color=? AND path=?", (color, path)); return None
+    b = board_at(path)
+    mv = chess.Move.from_uci(uci)
+    if mv not in b.legal_moves or b.turn != (chess.WHITE if color == "w" else chess.BLACK):
+        raise ValueError("not Max's legal move")
+    san = b.san(mv)
+    db.exec_("INSERT OR REPLACE INTO repertoire_choice(color, path, uci, san) VALUES(?,?,?,?)", (color, path, uci, san))
+    return san
+
+def _own_repertoire(color, path):
     d = openings.node(color, path)
     n, kids = d["node"], d["children"]
     total = sum(k["games"] for k in kids)
-    if not d["my_turn"] or not n or total < MIN_REP_GAMES:
+    if not d["my_turn"]:
+        return None
+    ch = choice(color, path)
+    if ch:
+        return {"expected_uci": ch["uci"], "expected_san": ch["san"], "accepted": [ch["uci"]], "fix": False,
+                "was_san": None, "was_delta": None, "games": total, "source": "choice"}
+    if not n or total < MIN_REP_GAMES:
         return None
     last = lambda k: k["path"].split()[-1]
     bad = lambda k: k["delta"] is not None and k["delta"] <= BAD
@@ -38,15 +110,16 @@ def repertoire(color, path):
     good = [k for k in kids if (k is main or k["games"] / total >= REP_SHARE) and not bad(k)]
     if good:
         exp_uci, exp_san = last(good[0]), good[0]["san"]
-    elif n.get("best_uci") and n.get("best_san"):
-        exp_uci, exp_san = n["best_uci"], n["best_san"]
-    else:
-        return None
+    else:  # the repair: a deeper search than the 40k-node game analysis
+        best = engine_best(board_at(path))
+        if not best:
+            return None
+        exp_uci, exp_san = best["uci"], best["san"]
     accepted = {last(k) for k in good} | {exp_uci}
     fix = bad(main) and exp_uci != last(main)
     return {"expected_uci": exp_uci, "expected_san": exp_san, "accepted": sorted(accepted),
             "fix": fix, "was_san": main["san"] if fix else None, "was_delta": main["delta"] if fix else None,
-            "games": total}
+            "was_uci": last(main) if fix else None, "games": total, "source": "games"}
 
 def _due_paths(color):
     return [r["path"] for r in db.rows("SELECT path FROM opening_cards WHERE color=? AND due<=?", (color, db.today()))]
@@ -90,14 +163,15 @@ def opponent_move(color, path):
     new_path = (path + " " + c["uci"]).strip()
     rep = repertoire(color, new_path)
     out = {"uci": c["uci"], "san": c["san"], "source": ", ".join(src), "path": new_path,
-           "opening": li.get("opening") if li else None, "rep": rep is not None}
+           "opening": li.get("opening") if li else None, "rep": rep is not None, "rep_source": rep and rep["source"]}
     if rep is None:
         nb = board_at(new_path)
         if not nb.is_game_over():
             info = play_engine.analyse(nb, chess.engine.Limit(nodes=CHECK_NODES))
             pv = info.get("pv")
             out["suggest_san"] = nb.san(pv[0]) if pv else None
-        out["end"] = f"Po {c['san']} nie masz jeszcze swojej teorii (za mało partii)."
+        out["end"] = f"Koniec przygotowania: po {c['san']} to już {ENGINE_EXTRA} ruchy poza Twoimi partiami." \
+            if engine_moves_used(color, new_path) >= ENGINE_EXTRA else f"Po {c['san']} linia się kończy."
     return out
 
 def judge(color, path, uci):
@@ -105,8 +179,8 @@ def judge(color, path, uci):
     rep = repertoire(color, path)
     b = board_at(path)
     if rep is not None and not uci:  # "Pokaż ruch"
-        return {"result": "hint", "san": None, "expected_uci": rep["expected_uci"], "expected_san": rep["expected_san"],
-                "fix": rep["fix"], "was_san": rep["was_san"], "was_delta": rep["was_delta"]}
+        return {"result": "hint", "san": None, "expected_uci": rep["expected_uci"], "expected_san": rep["expected_san"], "source": rep["source"],
+                "fix": rep["fix"], "was_san": rep["was_san"], "was_delta": rep["was_delta"], "was_uci": rep.get("was_uci")}
     try:
         mv = chess.Move.from_uci(uci)
     except ValueError:
@@ -114,8 +188,8 @@ def judge(color, path, uci):
     if rep is None or mv not in b.legal_moves:
         return {"result": "invalid"}
     san = b.san(mv)
-    res = {"san": san, "expected_uci": rep["expected_uci"], "expected_san": rep["expected_san"],
-           "fix": rep["fix"], "was_san": rep["was_san"], "was_delta": rep["was_delta"]}
+    res = {"san": san, "expected_uci": rep["expected_uci"], "expected_san": rep["expected_san"], "source": rep["source"],
+           "fix": rep["fix"], "was_san": rep["was_san"], "was_delta": rep["was_delta"], "was_uci": rep.get("was_uci")}
     if uci in rep["accepted"]:
         res["result"] = "ok"
         return res
