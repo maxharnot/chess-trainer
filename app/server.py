@@ -2,7 +2,7 @@
 import json, datetime, os, threading, webbrowser
 import chess, chess.engine
 from flask import Flask, jsonify, request, send_from_directory
-from . import db, sync, openings, explorer, drill
+from . import db, sync, openings, explorer, drill, gaps
 from .engine import play_engine, score_cp
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -285,7 +285,25 @@ def drill_opp():
 @app.get("/api/drill/rep")
 def drill_rep():
     rep = drill.repertoire(_cp(), " ".join(request.args.get("path", "").split()))
-    return jsonify(rep=rep is not None)
+    return jsonify(rep=rep is not None, source=rep and rep["source"])
+
+@app.post("/api/openings/choice")
+def opening_choice():
+    j = request.json
+    try:
+        san = drill.set_choice(_cp(), " ".join(j.get("path", "").split()), j.get("uci"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(san=san)
+
+@app.get("/api/openings/weak")
+def opening_weak():
+    return jsonify(gaps.weak_spots(_cp()))
+
+@app.get("/api/openings/games")
+def opening_games():
+    sp = request.args.get("speed", "")
+    return jsonify(openings.games_at(_cp(), " ".join(request.args.get("path", "").split()), sp if sp in ("bullet", "blitz", "rapid") else ""))
 
 @app.post("/api/drill/answer")
 def drill_answer():
