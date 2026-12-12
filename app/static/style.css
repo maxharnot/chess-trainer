@@ -74,3 +74,13 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .otree td{white-space:nowrap}.otree td.n,.otree th.n{text-align:right}.otree tr.click{cursor:pointer}.otree tr.click:hover td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .wdl{display:inline-flex;width:90px;height:10px;border-radius:99px;overflow:hidden;vertical-align:middle;background:var(--bad)}.wdl i{display:block;height:100%}.wdl .w{background:var(--ok)}.wdl .d{background:#9aa39d}.wdl .l{flex:1}
 .linkish{background:none;border:0;color:var(--acc);padding:0;cursor:pointer;text-decoration:underline}
+
+/* opening tutorial */
+.lgrp{margin:18px 0 6px;color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+.lop{border-top:1px solid var(--line);padding:12px 0}.lop p{margin:4px 0 8px}
+.llines{display:grid;gap:6px}
+.lline{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;min-height:40px}
+.lline .pill{flex:none}
+.src a,#lLichess{color:var(--ink)}
+.row[hidden]{display:none}
+#lMoves a.cur{background:color-mix(in srgb,var(--acc) 35%,transparent);font-weight:700}

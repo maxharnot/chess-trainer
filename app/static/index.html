@@ -18,6 +18,7 @@
     <a href="#grozby" data-v="grozby">Groźby</a>
     <a href="#dogrywka" data-v="dogrywka">Dogrywka</a>
     <a href="#debiuty" data-v="debiuty">Debiuty</a>
+    <a href="#samouczek" data-v="samouczek">Samouczek</a>
     <a href="#postepy" data-v="postepy">Postępy</a>
     <a href="#ustawienia" data-v="ustawienia">Ustawienia</a>
   </nav>
@@ -127,6 +128,36 @@
           <button id="dExit">Wróć do drzewa</button>
         </div>
         <p class="muted small">Aplikacja gra za rywala ruchy, które najczęściej spotykasz: z Twoich partii i z Lichess (1200–1600). Ty grasz swój repertuar z pamięci. Repertuar to ruch, który najczęściej grasz w tej pozycji; jeśli Stockfish uznaje go za błąd, trenujesz jego poprawkę. Pozycje z błędem wracają do powtórki.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- SAMOUCZEK -->
+<section id="v-samouczek" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="lBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <div id="lList">
+        <h2>Samouczek debiutów</h2>
+        <p class="muted small">Krótkie linie z pomysłami do każdego ruchu. Każdy ruch sprawdził Stockfish, a linie to typowe, „ludzkie” warianty, nie ruchy silnika. Najpierw przejdź linię strzałkami, potem przećwicz ją z pamięci: linia wraca do powtórki, aż zagrasz ją bez błędu kilka razy.</p>
+        <div id="lOpenings"></div>
+      </div>
+      <div id="lLesson" hidden>
+        <div class="row between wrap"><span class="tag" id="lTag"></span><button id="lBack">← Lista</button></div>
+        <h2 id="lTitle"></h2>
+        <div class="crumbs" id="lMoves"></div>
+        <div class="evalbar" title="Ocena Stockfisha (z twojej strony)"><i id="lEvalBar"></i><span id="lEval"></span></div>
+        <div class="msg" id="lNote"></div>
+        <div class="row wrap" id="lLearnBtns">
+          <button id="lPrev" title="Strzałka w lewo">←</button><button id="lNext" title="Strzałka w prawo">→</button>
+          <button class="primary" id="lPractice">Przećwicz z pamięci</button>
+        </div>
+        <div class="row wrap" id="lPracBtns" hidden>
+          <button id="lShow">Pokaż ruch</button><button id="lLearn">Wróć do nauki</button><button class="primary" id="lAgain">Jeszcze raz</button>
+        </div>
+        <p class="small"><a id="lLichess" target="_blank" rel="noopener">Otwórz tę pozycję w Lichess (analiza i baza partii)</a></p>
+        <p class="muted small" id="lStatus"></p>
       </div>
     </aside>
   </div>
