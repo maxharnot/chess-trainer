@@ -313,6 +313,17 @@ def drill_answer():
     res.update(box=box, due=due)
     return jsonify(res)
 
+# ---------- endgame trainer ----------
+@app.get("/api/endgames")
+def endgames_list():
+    from . import endgames
+    return jsonify(endgames.overview())
+
+@app.post("/api/endgames/<eid>/result")
+def endgames_result(eid):
+    from . import endgames
+    return jsonify(endgames.result(eid, bool(request.json.get("won")), INTERVALS, add_days, now))
+
 @app.get("/api/drill/stats")
 def drill_stats():
     color = _cp()

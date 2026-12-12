@@ -4,6 +4,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 
 ## Hard rules
 - **The engine decides, never an LLM.** Every evaluation, solution, explanation and engine opponent comes from Stockfish (+ python-chess geometry). Do not add LLM-based move judgement or LLM-generated chess explanations.
+  Endgame trainer: the positions in `app/endgames.py` were checked with Stockfish (3M nodes) and the outcome of each attempt is judged by Stockfish's eval; the short hints are general textbook principles (no concrete moves except the engine-found `only` moves). Re-check any new position with Stockfish before adding it.
 - **Workflow**: never commit to `main`. One branch per change (`feature/…`, `fix/…`, `docs/…`), small logical commits with English messages (imperative, body explains *why*), then open a PR to `main`. Max reviews and merges on GitHub.
 - **UI language is Polish**; code, comments, commit messages, README and PRs are English.
 - `data/*.sqlite` holds Max's games and training history – never commit it, never delete or reset it. Schema changes must be additive migrations in `db.init()` (see the `ALTER TABLE` pattern).
@@ -19,7 +20,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/endgames{,/<id>/result}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -34,6 +35,9 @@ app/drill.py     opening drill: opponent moves weighted by own-games share + Lic
                  other moves checked live (≤30 cp loss = "also good", no SRS change); cards in `opening_cards` (Leitner)
 app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
+app/endgames.py  endgame trainer ("Końcówki"): 12 classic positions in 5 levels (goal mate/win/draw, rules in app.js egVerdict:
+                 win = material +5 and eval ≥ +8, draw = hold 15 moves above −3), per-position Leitner SRS in `endgame_progress`,
+                 plus low-material conversions from Max's games
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
 app/db.py        schema + additive migrations, settings table
 app/static/      index.html, app.js (chessground + chess.js, vendored), style.css
