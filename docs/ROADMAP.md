@@ -18,6 +18,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Bug fixes: free play from a puzzle (#7), defender Elo no longer weakens later analysis (#6).
 - "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
+- Clock insights (roadmap item 3): "Zegar" section in Postępy – blunder rate by clock, fast moves in critical positions (multipv=2 gap ≥15 win%), long thinks in simple ones (gap <4), lost-on-time-from-winning with both clocks, piece trades while winning; flagged moments open in free play.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
 ## Next (in priority order)
@@ -35,9 +36,9 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Also use positions where the threat existed but Max blundered differently, and positions from games where he did not blunder at all.
 - Timed mode (e.g. 10 s per task) to train the check under bullet conditions.
 
-### 3. Clock-management insights
-- Per game: time spent per move vs position complexity (eval spread of top moves); flag long thinks in simple positions and fast moves in critical ones.
-- Conversion mode already supports a clock; add a "simplify when winning" coaching metric (trades made while ahead).
+### 3. Clock-management insights – done, possible follow-ups
+- Timed puzzles from the flagged "too fast in a critical position" moments (they are not in SRS yet).
+- In conversion mode: count piece trades during the attempt and show it at the end.
 
 ### 4. Motivation polish
 - "Points saved" estimate (rating impact of fixed mistake types), weekly summary, badges tied to real improvements (e.g. 10 converted wins in a row).

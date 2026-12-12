@@ -105,6 +105,11 @@ def tracker_api():
     from . import tracker
     return jsonify(tracker.summary())
 
+@app.get("/api/clock")
+def clock_api():
+    from . import clock
+    return jsonify(clock.summary())
+
 @app.post("/api/puzzle/check")
 def puzzle_check():
     """Is the user's move (not the stored one) just as good? If so, continue the puzzle with live engine moves."""

@@ -67,6 +67,9 @@ def init():
     gcols = {r[1] for r in c.execute("PRAGMA table_info(games)")}
     if "threats_mined" not in gcols:  # 'Co grozi rywal?' mining progress
         c.execute("ALTER TABLE games ADD COLUMN threats_mined INTEGER DEFAULT 0"); c.commit()
+    if "clock_mined" not in gcols:  # clock insights: per own move time spent + criticality
+        c.execute("ALTER TABLE games ADD COLUMN clock_mined INTEGER DEFAULT 0")
+        c.execute("ALTER TABLE games ADD COLUMN clock_info TEXT"); c.commit()
     acols = {r[1] for r in c.execute("PRAGMA table_info(attempts)")}
     if "ms" not in acols:  # time to solve
         c.execute("ALTER TABLE attempts ADD COLUMN ms INTEGER"); c.commit()
