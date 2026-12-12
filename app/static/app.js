@@ -35,7 +35,8 @@ function show() {
   if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
   if (v === 'ustawienia') loadSettings();
-  if (v === 'samouczek') { if (!L.data) loadLessons(); else requestAnimationFrame(() => { L.cg.redrawAll(); L.cg.setAutoShapes(L.shapes); }); }
+  if (v === 'samouczek' && L.pendingId) { const id = L.pendingId; L.pendingId = null; loadLessons().then(() => openLesson(id)); }
+  else if (v === 'samouczek') { if (!L.data) loadLessons(); else requestAnimationFrame(() => { L.cg.redrawAll(); L.cg.setAutoShapes(L.shapes); }); }
   else L.cg.setAutoShapes([]);
 }
 window.addEventListener('hashchange', show);
@@ -177,10 +178,45 @@ $('oRows').onclick = e => { const tr = e.target.closest('tr[data-u]'); if (tr) {
 $('oCrumbs').onclick = e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); O.path = O.path.slice(0, +a.dataset.i); loadOpening(); };
 $('oBack').onclick = () => { if (O.path.length) { O.path.pop(); loadOpening(); } };
 $('oStart').onclick = () => { O.path = []; loadOpening(); };
-$('oW').onclick = () => { if (O.color !== 'w') { O.color = 'w'; O.path = []; loadOpening(); } };
-$('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loadOpening(); } };
+const colorChanged = () => { if ($('oDevBox').open) loadDeviations(); if ($('oGapBox').open) loadGaps(); };
+$('oW').onclick = () => { if (O.color !== 'w') { O.color = 'w'; O.path = []; loadOpening(); colorChanged(); } };
+$('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loadOpening(); colorChanged(); } };
 $('oSpeed').onchange = () => { O.speed = $('oSpeed').value; loadOpening(); };
 $('oRare').onclick = () => { O.rare = !O.rare; drawOpening(); };
+// deviations from theory in recent games, and the positions that cost the most points (loaded when opened)
+const sansLine = (sans, from = 0) => sans.map((s, i) => ((from + i) % 2 === 0 ? `${(from + i) / 2 + 1}.` : (i === 0 ? `${Math.ceil((from + i) / 2)}…` : '')) + s).join(' ');
+function openPath(path, color) { O.color = color; O.path = path ? path.split(' ') : []; loadOpening(); $('oBoard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function openLessonFrom(id) { L.pendingId = id; location.hash = 'samouczek'; }
+async function loadDeviations() {
+  $('oDev').innerHTML = '<p class="muted">Sprawdzam ostatnie partie…</p>';
+  const r = await api(`/api/repertoire/deviations?color=${O.color}&limit=30`);
+  const rows = r.games.filter(g => g.dev);
+  $('oDev').innerHTML = `<p class="muted">${r.n} ostatnich partii ${O.color === 'w' ? 'białymi' : 'czarnymi'}: w ${r.n_dev} zszedłeś z teorii (linii z samouczka albo swojego repertuaru), w ${r.n_costly} kosztowało to ≥0,5 pionka` +
+    (r.avg_cost != null ? `, średnio ${(r.avg_cost / 100).toFixed(2)}.` : '.') + ' Kliknij wiersz, żeby zobaczyć pozycję w drzewie.</p>' +
+    (rows.length ? '<table class="otree"><tr><th>Partia</th><th>Ruch</th><th>Teoria</th><th class="n">koszt</th><th></th></tr>' + rows.map(g => {
+      const d = g.dev, bad = d.cost >= 50;
+      return `<tr class="click" data-path="${esc(d.path)}"><td>${dateOf(g.end_time)} · ${esc(g.opp_name || '')}</td><td>${d.move_no}${d.ply % 2 ? '…' : '.'} <b>${esc(d.played_san)}</b></td>
+        <td>${esc(d.expected_san)} <span class="muted">(${d.source === 'lesson' ? 'samouczek' : 'repertuar'})</span></td>
+        <td class="n ${bad ? 'worse' : ''}">${d.cost ? '−' + (d.cost / 100).toFixed(2) : '0'}</td>
+        <td>${d.lesson_id ? `<button class="linkish" data-les="${esc(d.lesson_id)}" title="${esc(d.lesson_name)}">lekcja</button>` : ''}</td></tr>`;
+    }).join('') + '</table>' : '<p>Wszystkie sprawdzone partie szły zgodnie z teorią. 👍</p>');
+  $('oDev').querySelectorAll('tr.click').forEach(tr => tr.onclick = e => { if (e.target.dataset.les) return openLessonFrom(e.target.dataset.les); openPath(tr.dataset.path, O.color); });
+}
+async function loadGaps() {
+  $('oGap').innerHTML = '<p class="muted">Liczę (Stockfish sprawdza każdą pozycję, za pierwszym razem do pół minuty)…</p>';
+  const r = await api(`/api/repertoire/gaps?color=${O.color}`);
+  $('oGap').innerHTML = r.gaps.length ? '<p class="muted">Pozycje (twój ruch), w których tracisz najwięcej punktów względem 50%. Stockfish mówi, czy winny jest twój zwykły ruch.</p>' + r.gaps.map(g => `
+    <div class="gap click" data-path="${esc(g.path)}">
+      <div class="row between"><b>${esc(sansLine(g.sans)) || 'Pozycja startowa'}</b><span class="worse">−${g.lost} pkt</span></div>
+      <div class="muted">${g.games} ${gamesWord(g.games)}, wynik ${g.score}%. Grasz zwykle <b>${esc(g.main_san)}</b> (${g.main_games}×).</div>
+      <div>${g.repair ? `<span class="pill" style="background:var(--bad)">poprawka</span> Stockfish: <b>${esc(g.best_san)}</b> zamiast ${esc(g.main_san)}, różnica ${(g.loss / 100).toFixed(2)}.`
+        : `<span class="pill" style="background:var(--ok)">ruch OK</span> ${esc(g.main_san)} jest w porządku (ocena ${fmtEval(g.main_cp)}). Punkty uciekają później, w grze środkowej.`}
+      ${g.lesson_id ? ` <button class="linkish" data-les="${esc(g.lesson_id)}">lekcja: ${esc(g.lesson_name)}</button>` : ''}</div>
+    </div>`).join('') : '<p class="muted">Brak pozycji z wyraźną stratą punktów (min. 4 partie).</p>';
+  $('oGap').querySelectorAll('.gap').forEach(el => el.onclick = e => { if (e.target.dataset.les) return openLessonFrom(e.target.dataset.les); openPath(el.dataset.path, O.color); });
+}
+$('oDevBox').ontoggle = () => { if ($('oDevBox').open) loadDeviations(); };
+$('oGapBox').ontoggle = () => { if ($('oGapBox').open) loadGaps(); };
 document.addEventListener('keydown', e => {
   if (location.hash !== '#debiuty' || D.on || e.target.closest('input,select,textarea')) return;
   if (e.key === 'ArrowLeft') $('oBack').click();
