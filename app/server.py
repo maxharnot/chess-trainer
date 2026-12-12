@@ -313,6 +313,23 @@ def drill_answer():
     res.update(box=box, due=due)
     return jsonify(res)
 
+# ---------- opening tutorial ----------
+@app.get("/api/lessons")
+def lessons_list():
+    from . import lessons
+    return jsonify(lessons.overview())
+
+@app.post("/api/lessons/<lid>/check")
+def lessons_check(lid):
+    from . import lessons
+    j = request.json
+    return jsonify(lessons.check(lid, int(j.get("ply", 0)), j.get("uci", "")))
+
+@app.post("/api/lessons/<lid>/result")
+def lessons_result(lid):
+    from . import lessons
+    return jsonify(lessons.result(lid, bool(request.json.get("ok")), INTERVALS, add_days, now))
+
 @app.get("/api/drill/stats")
 def drill_stats():
     color = _cp()
