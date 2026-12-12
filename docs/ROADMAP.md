@@ -20,6 +20,8 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
+- Middlegame plans ("Plany"): quiet positions from Max's games where a non-tactical move cost 0.3–1.5 pawns; pick a move, Stockfish judges it (within 0.3 of the best = good), then shows its top 3 and plays its main line as the plan. Targets the finding that 2/3 of decisive errors happen in the middlegame.
+
 ## Next (in priority order)
 
 ### 1. Advanced opening trainer
