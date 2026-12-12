@@ -18,7 +18,7 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'koncowki', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
   // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
@@ -34,6 +34,7 @@ function show() {
   if (v === 'grozby' && !TT.cur) nextThreat();
   if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
+  if (v === 'koncowki') loadEndgames();
   if (v === 'ustawienia') loadSettings();
 }
 window.addEventListener('hashchange', show);
@@ -548,11 +549,12 @@ async function nextConv() {
   startGame({ fen: c.fen, conv: c, title: `Dograj do wygranej (+${(c.eval_cp / 100).toFixed(1)})`,
     meta: `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'}: w partii ${how}.` + (c.extra ? ' Dodatkowa pozycja.' : '') });
 }
-function startGame({ fen, conv = null, free = false, title, meta }) {
+function startGame({ fen, conv = null, free = false, title, meta, eg = null }) {
   clearInterval(C.timer);
-  C.cur = conv || C.cur; C.free = free; C.conv = conv; C.startFen = fen;
+  C.cur = conv || C.cur; C.free = free; C.conv = conv; C.startFen = fen; C.eg = eg; C.myMoves = 0; C.seq = (C.seq || 0) + 1;
   C.ch = new Chess(fen); C.me = C.ch.turn(); C.over = false; C.good = 0; C.prevFen = null; C.moves = [];
-  $('cTitle').textContent = title; $('cMeta').textContent = meta; $('cTag').textContent = free ? 'Trening swobodny' : 'Dograj wygraną';
+  $('cTitle').textContent = title; $('cMeta').textContent = meta; $('cTag').textContent = eg ? `Końcówka · ${eg.goal_pl}` : free ? 'Trening swobodny' : 'Dograj wygraną';
+  C.startDiff = matDiff(C.ch, C.ch.turn());
   $('cMsg').textContent = 'Twój ruch.'; $('cBest').hidden = true; $('cMoves').innerHTML = '';
   C.cg.set({ fen, orientation: colorName(C.me), turnColor: colorName(C.me), lastMove: undefined, check: C.ch.inCheck(),
     movable: { color: colorName(C.me), dests: dests(C.ch), events: { after: onConvMove } }, highlight: { custom: new Map() } });
@@ -560,6 +562,24 @@ function startGame({ fen, conv = null, free = false, title, meta }) {
   if (tc !== '0') { const [b, i] = tc.split('+').map(Number); C.clock = { left: b * 1000, inc: i * 1000, last: Date.now() }; $('cClock').hidden = false; tick(); C.timer = setInterval(tick, 200); }
   else { C.clock = null; $('cClock').hidden = true; }
   evalNow();
+}
+const PV = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+function matDiff(ch, me) { let d = 0; for (const row of ch.board()) for (const s of row) if (s) d += (s.color === me ? 1 : -1) * PV[s.type]; return d; }
+// endgame tasks: Stockfish's eval (Max's view) decides; returns [won, message] when the task is over, else null
+function egVerdict(e) {
+  const cp = e.mate != null ? (e.mate > 0 ? 10000 : -10000) : e.cp, g = C.eg.goal;
+  C.myMoves++;
+  if (g === 'draw') {
+    if (cp < -300) return [false, 'Pozycja jest już przegrana: remis przepadł.'];
+    if (C.myMoves >= 15) return [true, 'Remis utrzymany przez 15 ruchów. Stockfish nie znalazł wygranej.'];
+  } else if (g === 'win') {
+    if (cp < 150) return [false, 'Wygrana przepadła po tym ruchu.'];
+    if (cp >= 800 && matDiff(C.ch, C.me) - C.startDiff >= 5) return [true, 'Materiał wygrany i ocena ponad +8: końcówka wygrana!'];
+  } else {
+    if (cp < 500) return [false, 'Przewaga przepadła (np. stracona figura albo pat w drodze).'];
+    if (C.myMoves > 50) return [false, 'Minęło 50 ruchów bez mata: remis według przepisów.'];
+  }
+  return null;
 }
 function tick() {
   if (!C.clock || C.over) return;
@@ -592,31 +612,39 @@ async function onConvMove(orig, dest) {
   addMove(mv.san);
   C.cg.set({ fen: C.ch.fen(), turnColor: colorName(C.ch.turn()), movable: { color: undefined }, check: C.ch.inCheck() });
   if (C.ch.isCheckmate()) return endGame(true, 'Mat! Wygrana dograna.');
-  if (C.ch.isDraw() || C.ch.isStalemate()) return endGame(false, 'Remis. Przewaga przepadła.');
+  if (C.ch.isDraw() || C.ch.isStalemate()) return C.eg && C.eg.goal === 'draw' ? endGame(true, 'Remis! Zadanie wykonane.') : endGame(false, 'Remis. Przewaga przepadła.');
+  const seq = C.seq;
   const e = await evalNow();
-  if (!C.free) {
+  if (seq !== C.seq) return;  // a new game was started meanwhile
+  if (C.eg) {
+    const v = egVerdict(e);
+    if (v) { if (!v[0]) $('cBest').hidden = false; return endGame(v[0], v[1]); }
+  } else if (!C.free) {
     const cp = e.mate != null ? (e.mate > 0 ? 10000 : -10000) : e.cp;
     if (cp < 150) { $('cBest').hidden = false; return endGame(false, 'Przewaga przepadła po tym ruchu.'); }
     C.good = cp >= 800 ? C.good + 1 : 0;
     if (C.good >= 3) return endGame(true, 'Przewaga ponad +8 utrzymana. Silnik by się poddał, wygrana dograna!');
   }
   const elo = +$('cElo').value;
-  const r = await api('/api/engine/move', { fen: C.ch.fen(), elo: elo || null, movetime: 0.4 });
-  if (C.over || r.gameover) return;
+  const r = await api('/api/engine/move', { fen: C.ch.fen(), elo: C.eg ? null : elo || null, movetime: 0.4 });
+  if (C.over || r.gameover || seq !== C.seq) return;
   C.ch.move({ from: r.uci.slice(0, 2), to: r.uci.slice(2, 4), promotion: r.uci[4] });
   addMove(r.san);
   if (C.clock) C.clock.last = Date.now();
   C.cg.set({ fen: C.ch.fen(), lastMove: [r.uci.slice(0, 2), r.uci.slice(2, 4)], turnColor: colorName(C.ch.turn()), check: C.ch.inCheck(),
     movable: { color: colorName(C.me), dests: dests(C.ch) } });
   if (C.ch.isCheckmate()) return endGame(false, 'Dostałeś mata.');
-  if (C.ch.isDraw() || C.ch.isStalemate()) return endGame(false, 'Remis.');
+  if (C.ch.isDraw() || C.ch.isStalemate()) return endGame(!!(C.eg && C.eg.goal === 'draw'), 'Remis.');
   $('cMsg').textContent = 'Twój ruch.';
 }
 async function endGame(won, msg) {
   if (C.over) return; C.over = true; clearInterval(C.timer);
   C.cg.set({ movable: { color: undefined } });
   $('cMsg').innerHTML = `<b class="${won ? 'ok' : 'bad'}">${won ? 'Wygrana!' : 'Nie tym razem.'}</b> ${esc(msg)}`;
-  if (!C.free && C.conv) {
+  if (C.eg) {
+    const r = await api(`/api/endgames/${encodeURIComponent(C.eg.id)}/result`, { won });
+    $('cMsg').innerHTML += won ? `<br><span class="muted small">Wróci ${esc(r.due)}.</span>` : `<br><span class="muted small">Wskazówka: ${esc(C.eg.hint)}</span>`;
+  } else if (!C.free && C.conv) {
     const r = await api(`/api/conversion/${encodeURIComponent(C.conv.id)}/result`, { won, detail: { moves: C.ch.history().length, elo: +$('cElo').value, clock: $('cTime').value } });
     $('cMsg').innerHTML += won ? `<br><span class="muted small">Pozycja wróci ${esc(r.due)}.</span>` : '<br><span class="muted small">Wróci jutro. Spróbuj od nowa albo sprawdź lepszy ruch.</span>';
   }
@@ -630,8 +658,32 @@ $('cBest').onclick = async () => {
     C.cg.set({ fen: C.prevFen });
   }
 };
-$('cRestart').onclick = () => startGame({ fen: C.startFen, conv: C.conv, free: C.free, title: $('cTitle').textContent, meta: $('cMeta').textContent });
-$('cNext').onclick = () => nextConv();
+$('cRestart').onclick = () => startGame({ fen: C.startFen, conv: C.conv, free: C.free, eg: C.eg, title: $('cTitle').textContent, meta: $('cMeta').textContent });
+$('cNext').onclick = () => C.eg ? (location.hash = 'koncowki') : nextConv();
+
+/* ---------------- endgames ---------------- */
+let EG = null;
+const EGST = { new: ['Nowa', '#c9c2b2'], learning: ['W nauce', '#e8a317'], solid: ['Utrwalona', '#5fa777'], mastered: ['Opanowana', '#1f4d36'] };
+async function loadEndgames() {
+  EG = await api('/api/endgames');
+  $('egLevels').innerHTML = Object.entries(EG.levels).map(([lv, name]) => `<h2 class="sec">Poziom ${lv}: ${esc(name)}</h2><div class="motifs">` +
+    EG.positions.filter(p => String(p.level) === lv).map(p => `<div class="motif eg" data-id="${esc(p.id)}"><h3><span>${esc(p.name)}</span>
+      <span class="pill" style="background:${EGST[p.status][1]}">${p.due ? 'do powtórki' : EGST[p.status][0]}</span></h3>
+      <p class="muted small">${esc(p.goal_pl)} ${p.fen.split(' ')[1] === 'w' ? 'białymi' : 'czarnymi'}${p.seen ? ` · udane ${p.correct}/${p.seen}` : ''}</p></div>`).join('') + '</div>').join('');
+  document.querySelectorAll('.motif.eg').forEach(el => el.onclick = () => {
+    const p = EG.positions.find(x => x.id === el.dataset.id);
+    startGame({ fen: p.fen, eg: p, title: p.name, meta: `${p.goal_pl}. Stockfish broni się na pełnej sile.` + (p.only ? ' Uwaga: tu ważny jest już pierwszy ruch.' : '') });
+    location.hash = 'dogrywka';
+  });
+  $('egOwn').innerHTML = EG.own.length ? '<tr><th>Partia</th><th>Przewaga</th><th>Jak przegrałeś</th><th class="n">próby</th><th class="n">wygrane</th></tr>' + EG.own.map(c =>
+    `<tr class="click" data-id="${esc(c.id)}"><td>${esc(tcName(c.tc))} · ${dateOf(c.end_time)} · ${esc(c.opp_name || '')}</td><td>+${(c.eval_cp / 100).toFixed(1)}</td><td>${esc(c.how_lost)}</td><td class="n">${c.attempts}</td><td class="n">${c.wins}</td></tr>`).join('')
+    : '<tr><td class="muted">Brak takich pozycji (jeszcze).</td></tr>';
+  document.querySelectorAll('#egOwn tr.click').forEach(tr => tr.onclick = () => {
+    const c = EG.own.find(x => x.id === tr.dataset.id);
+    startGame({ fen: c.fen, conv: c, title: `Dograj końcówkę (+${(c.eval_cp / 100).toFixed(1)})`, meta: `${tcName(c.tc)} · ${dateOf(c.end_time)} · vs ${c.opp_name || '?'}` });
+    location.hash = 'dogrywka';
+  });
+}
 
 /* ---------------- progress ---------------- */
 function line(el, series, opts = {}) {
