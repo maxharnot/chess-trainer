@@ -32,7 +32,8 @@ function show() {
   if (v === 'dzis') loadToday();
   if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
   if (v === 'grozby' && !TT.cur) nextThreat();
-  if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
+  if (v === 'dogrywka' && !C.ch) nextConv();
+  if (v === 'debiuty' && planMode && !D.on && planNext() === 'debiuty') dueNext(true);  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
   if (v === 'ustawienia') loadSettings();
 }
@@ -50,16 +51,19 @@ async function loadToday() {
   $('gTrow').hidden = !g.threats;
   $('gT').textContent = `${Math.min(d.threats, g.threats)} / ${g.threats}`;
   $('gTb').style.width = g.threats ? Math.min(100, 100 * d.threats / g.threats) + '%' : '0';
-  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions && d.threats >= g.threats;
+  $('gOrow').hidden = !g.openings;
+  $('gO').textContent = `${Math.min(d.openings, g.openings)} / ${g.openings}`;
+  $('gOb').style.width = g.openings ? Math.min(100, 100 * d.openings / g.openings) + '%' : '0';
+  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions && d.threats >= g.threats && d.openings >= g.openings;
   $('heroTitle').textContent = met ? 'Plan na dziś wykonany' : 'Plan na dziś';
   $('heroLead').textContent = met ? 'Seria utrzymana. Możesz trenować dalej, każde zadanie się liczy.' :
-    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, ${g.threats ? 'potem „Co grozi rywal?”, a na koniec' : 'potem'} dogranie jednej pozycji, którą przegrałeś z wygranej.`;
-  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions + d.threats ? 'Kontynuuj' : 'Zacznij trening');
+    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, ${g.threats ? 'potem „Co grozi rywal?”, ' : ''}${g.openings ? 'kilka pozycji z debiutów, ' : ''}a na koniec dogranie jednej pozycji, którą przegrałeś z wygranej.`;
+  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions + d.threats + d.openings ? 'Kontynuuj' : 'Zacznij trening');
   $('streakN').textContent = T.streak;
   $('streakTop').textContent = `Seria: ${T.streak} ${T.streak === 1 ? 'dzień' : 'dni'}`;
   $('bestStreak').textContent = `Rekord: ${T.best_streak}`;
   $('week').innerHTML = T.week.map(w => `<span class="${w.met ? 'met' : ''}" title="${esc(w.day)}: ${w.count}">${'PWŚCPSN'[(new Date(w.day).getDay() + 6) % 7]}</span>`).join('');
-  $('dueP').textContent = T.due.puzzles; $('dueT').textContent = T.due.threats; $('dueC').textContent = T.due.conversions;
+  $('dueP').textContent = T.due.puzzles; $('dueT').textContent = T.due.threats; $('dueC').textContent = T.due.conversions; $('dueO').textContent = T.due.openings;
   $('learned').textContent = T.puzzles_learned; $('ptotal').textContent = T.puzzles_total;
   syncText(T.sync, T.last_sync);
 }
@@ -81,10 +85,11 @@ function planNext() {
   const g = T.goal, d = T.done;
   if (d.puzzles < g.puzzles) return 'zadania';
   if (d.threats < g.threats) return 'grozby';
+  if (d.openings < g.openings) return 'debiuty';
   if (d.conversions < g.conversions) return 'dogrywka';
   return null;
 }
-const PLAN_NAME = { zadania: 'zadania', grozby: '„Co grozi rywal?”', dogrywka: 'dogrywkę' };
+const PLAN_NAME = { zadania: 'zadania', grozby: '„Co grozi rywal?”', debiuty: 'debiuty', dogrywka: 'dogrywkę' };
 const planDoneMsg = what => { const n = planNext(); return ` <br>Cel ${what} na dziś zrobiony. ` + (n ? `Czas na ${PLAN_NAME[n]} →` : 'Cały plan na dziś wykonany!'); };
 $('startPlan').onclick = () => { planMode = true; location.hash = planNext() || 'zadania'; };
 
@@ -168,6 +173,8 @@ async function loadLichess(d) {
       other.map(m => `<b>${esc(m.san)}</b> ${Math.round(100 * m.share)}%`).join(', ') : '');
 }
 async function loadDue() {
+  const all = await api('/api/drill/due');
+  $('oDueBtn').hidden = !all.due; $('oDueBtn').textContent = `Powtórz zaległe (${all.due})`;
   const s = await api(`/api/drill/stats?color=${O.color}`);
   $('oDue').textContent = s.n ? `Trening ${O.color === 'w' ? 'białymi' : 'czarnymi'}: ${s.n} pozycji ćwiczonych, ${s.solid} pewnych, ${s.due} do powtórki dziś.` : '';
 }
@@ -185,7 +192,23 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------------- opening drill ---------------- */
-const D = { on: false, start: [], path: [], first: true, busy: false, clean: 0, moves: 0, seq: 0 };
+const D = { on: false, start: [], path: [], first: true, busy: false, clean: 0, moves: 0, seq: 0, due: false, card: null };
+// "due only": jump straight to positions whose opening card is due; one answer per card, then the next card
+async function dueNext(fromPlan) {
+  const r = await api(`/api/drill/due?skip=${encodeURIComponent(D.card ? D.card.id : '')}`);
+  if (!r.card) {
+    D.due = false; D.card = null;
+    if (fromPlan || D.on) {  // nothing (more) due: carry on with a normal drill from the start position
+      drillStart([]);
+      $('dMsg').innerHTML = '<span class="muted small">Nic więcej nie czeka na powtórkę. Zwykły trening od pozycji startowej.</span>';
+    }
+    return;
+  }
+  D.due = true; D.card = r.card;
+  if (O.color !== r.card.color) { O.color = r.card.color; O.path = []; }
+  drillStart(r.card.path.split(' ').filter(Boolean));
+  $('dMsg').innerHTML = `<span class="muted small">Do powtórki: ${r.due}. Pozycja z linii ${esc(r.card.san || '')}</span>`;
+}
 const chessAt = path => { const ch = new Chess(); for (const u of path) ch.move(moveObj(u)); return ch; };
 const myColor = () => O.color;
 function drillBoard(lastUci, movable) {
@@ -200,12 +223,13 @@ function drillLine() {
   $('dLine').textContent = sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s).join(' ') || 'Pozycja startowa';
 }
 function drillStart(from) {
+  $('dTag').textContent = D.due ? 'Powtórka debiutu' : 'Trening debiutu';
   D.on = true; D.start = [...from]; D.path = [...from]; D.clean = 0; D.moves = 0; D.seq++;
   $('oPanel').hidden = true; $('dPanel').hidden = false;
   drillStep();
 }
 function drillExit() {
-  D.on = false; D.seq++;
+  D.on = false; D.seq++; D.due = false; D.card = null;
   $('oPanel').hidden = false; $('dPanel').hidden = true;
   loadOpening();
 }
@@ -245,23 +269,28 @@ async function onDrillMove(orig, dest) {
   if (D.busy) return;
   const ch = chessAt(D.path), uci = orig + dest + promoFor(ch, orig, dest);
   $('dMsg').textContent = 'Sprawdzam…';
+  const counted = D.first;
   const r = await drillAnswer(uci);
   if (!r) return;
+  let planMsg = '';
+  if (counted && r.result !== 'invalid' && planMode && T) { T.done.openings++; if (T.done.openings === T.goal.openings) planMsg = planDoneMsg('debiutów'); }
   const fix = r.fix ? `<br><span class="small">Uwaga: w partiach grałeś tu <b>${esc(r.was_san)}</b> (ocena ${fmtEval(r.was_delta)}). To poprawka Stockfisha.</span>` : '';
   if (r.result === 'ok') {
     D.moves++; if (D.first) D.clean++;
     D.path.push(uci);
     $('dStage').textContent = 'Dobrze!'; $('dShow').hidden = true;
-    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>${fix}`;
+    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>${fix}${planMsg}`;
     drillBoard(uci, false); drillLine();
     const seq = D.seq;
-    setTimeout(() => { if (seq === D.seq) drillStep(); }, r.fix ? 1600 : 500);
+    if (planMsg && planNext() !== 'debiuty') return drillEnd('', true);  // plan step done: stop here, Max moves on
+    setTimeout(() => { if (seq === D.seq) (D.due ? dueNext() : drillStep()); }, r.fix ? 1600 : D.due ? 900 : 500);
     return;
   }
   D.first = false; D.busy = false;
   if (r.result === 'alt') $('dMsg').innerHTML = `<b>${esc(r.san)}</b> też jest dobre, ale to nie Twój ruch w tej pozycji. Spróbuj swojego.`;
   else if (r.result === 'wrong') $('dMsg').innerHTML = `<b class="bad">✗ ${esc(r.san)}</b>: ocena spada o ${(r.loss / 100).toFixed(1)}` + (r.punish_san ? `, rywal odpowiada <b>${esc(r.punish_san)}</b>` : '') + '. Spróbuj jeszcze raz.';
   else $('dMsg').textContent = 'Nie udało się sprawdzić ruchu.';
+  if (planMsg) $('dMsg').innerHTML += planMsg;
   drillBoard(D.path[D.path.length - 1], true);
 }
 $('dShow').onclick = async () => {
@@ -280,8 +309,9 @@ function drillEnd(text, keepMsg) {
   const score = D.moves ? `<br><b>${D.clean}/${D.moves}</b> ruchów bez błędu.` : '';
   $('dMsg').innerHTML = (keepMsg ? $('dMsg').innerHTML + '<br>' : '') + text + score;
 }
-$('oDrill').onclick = () => drillStart(O.path);
-$('dAgain').onclick = () => drillStart(D.start);
+$('oDrill').onclick = () => { D.due = false; D.card = null; drillStart(O.path); };
+$('oDueBtn').onclick = () => dueNext();
+$('dAgain').onclick = () => D.due ? dueNext() : drillStart(D.start);
 $('dExit').onclick = drillExit;
 
 /* ---------------- puzzles ---------------- */

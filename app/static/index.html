@@ -34,6 +34,7 @@
       <div class="goals">
         <div class="goal"><div class="gl"><span>Zadania z twoich błędów</span><b id="gP"></b></div><div class="bar"><i id="gPb"></i></div></div>
         <div class="goal" id="gTrow" hidden><div class="gl"><span>Co grozi rywal?</span><b id="gT"></b></div><div class="bar"><i id="gTb"></i></div></div>
+        <div class="goal" id="gOrow" hidden><div class="gl"><span>Debiuty (pozycje z treningu)</span><b id="gO"></b></div><div class="bar"><i id="gOb"></i></div></div>
         <div class="goal"><div class="gl"><span>Dogrywki wygranych pozycji</span><b id="gC"></b></div><div class="bar"><i id="gCb"></i></div></div>
       </div>
       <button class="primary big" id="startPlan">Zacznij trening</button>
@@ -47,7 +48,7 @@
     </div>
   </div>
   <div class="cards">
-    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueT"></span> groźb · <span id="dueC"></span> dogrywek</p></div>
+    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueT"></span> groźb · <span id="dueC"></span> dogrywek · <span id="dueO"></span> debiutów</p></div>
     <div class="card"><h3>Opanowane zadania</h3><p class="num" id="learned">–</p><p class="muted">z <span id="ptotal"></span> (rozwiązane poprawnie min. 3 razy z rzędu)</p></div>
     <div class="card"><h3>Synchronizacja z chess.com</h3><p id="syncMsg" class="muted">–</p><button id="syncBtn">Pobierz nowe partie</button></div>
   </div>
@@ -107,7 +108,7 @@
         <select id="oSpeed" aria-label="Tempo"><option value="">Wszystkie tempa</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
       </div>
       <div class="crumbs" id="oCrumbs"></div>
-      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button></div>
+      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button><button id="oDueBtn" hidden></button></div>
       <p class="muted small" id="oDue"></p>
       <p class="osum" id="oSum"></p>
       <div class="msg small" id="oMsg"></div>
@@ -117,7 +118,7 @@
       <p class="muted small">Drzewo z Twoich partii (pierwsze 12 ruchów). Wynik = Twoje punkty w procentach. Ocena Stockfisha jest zawsze z Twojej strony: plus = lepiej dla Ciebie. Kliknij ruch w tabeli albo zagraj go na planszy.</p>
       </div>
       <div id="dPanel" hidden>
-        <span class="tag">Trening debiutu</span>
+        <span class="tag" id="dTag">Trening debiutu</span>
         <h2 id="dStage"></h2>
         <p class="muted" id="dLine"></p>
         <div class="msg" id="dMsg"></div>
