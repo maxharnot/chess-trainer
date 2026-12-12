@@ -18,7 +18,7 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'samouczek', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
   // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
@@ -35,6 +35,8 @@ function show() {
   if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
   if (v === 'ustawienia') loadSettings();
+  if (v === 'samouczek') { if (!L.data) loadLessons(); else requestAnimationFrame(() => { L.cg.redrawAll(); L.cg.setAutoShapes(L.shapes); }); }
+  else L.cg.setAutoShapes([]);
 }
 window.addEventListener('hashchange', show);
 
@@ -738,6 +740,133 @@ async function loadStats() {
   line($('ch1'), [{ values: w.map(x => x.bpg), color: 'var(--acc)' }], { labels, min: 0 });
   line($('ch2'), [{ values: w.map(x => x.lw_share), color: 'var(--bad)' }], { labels, min: 0, unit: '%' });
   line($('ch3'), [{ values: w.map(x => x.bullet), color: 'var(--acc)' }, { values: w.map(x => x.blitz), color: '#3b82c4' }], { labels });
+}
+
+/* ---------------- opening tutorial ---------------- */
+// Learn mode: step through the line with notes. Practice mode: the app plays the opponent, Max plays his side from memory.
+const L = { data: null, open: null, line: null, ply: 0, mode: 'learn', mistakes: 0, busy: false, shapes: [] };
+L.cg = Chessground($('lBoard'), { movable: { free: false, showDests: true }, animation: { duration: 220 } });
+const LST = { new: ['Nowa', '#c9c2b2'], learning: ['W nauce', '#e8a317'], solid: ['Utrwalona', '#5fa777'], mastered: ['Opanowana', '#1f4d36'] };
+async function loadLessons() {
+  L.data = await api('/api/lessons');
+  const group = (c, title) => `<h3 class="lgrp">${title}</h3>` + L.data.filter(o => o.color === c).map(o => `
+    <div class="lop"><h3>${esc(o.name)}</h3><p class="muted small">${esc(o.intro)}</p>
+      <div class="llines">${o.lines.map(l => `<button class="lline" data-id="${esc(l.id)}"><span>${l.trap ? '⚠ ' : ''}${esc(l.name)}</span><span class="pill" style="background:${LST[l.status][1]}">${l.due ? 'do powtórki' : LST[l.status][0]}</span></button>`).join('')}</div>
+      ${o.sources.length ? `<p class="small src">Do poczytania: ${o.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join(' · ')}</p>` : ''}
+    </div>`).join('');
+  $('lOpenings').innerHTML = group('b', 'Czarnymi') + group('w', 'Białymi');
+  document.querySelectorAll('.lline').forEach(b => b.onclick = () => openLesson(b.dataset.id));
+  if (!L.line) L.cg.set({ fen: 'start', orientation: 'white', movable: { color: undefined } });
+}
+function openLesson(id) {
+  for (const o of L.data) for (const l of o.lines) if (l.id === id) { L.open = o; L.line = l; }
+  $('lList').hidden = true; $('lLesson').hidden = false;
+  $('lTag').textContent = (L.line.trap ? 'Pułapka · ' : '') + `${L.open.name} · ${L.open.color === 'w' ? 'białymi' : 'czarnymi'}`;
+  $('lTitle').textContent = L.line.name;
+  $('lStatus').textContent = L.line.seen ? `Przećwiczona ${L.line.seen}×` + (L.line.next ? `, następna powtórka: ${L.line.next}.` : '.') : '';
+  learnMode(0);
+}
+const lMine = i => (i % 2 === 0) === (L.open.color === 'w');  // ply index i (0-based) is the learner's move
+function lBoardAt(n) { const ch = new Chess(); for (const s of L.line.moves.slice(0, n)) ch.move(s); return ch; }
+function lShowEval(n) {
+  const ev = L.line.ev; let cp = n && ev ? ev[n - 1] : 30;
+  if (cp == null) { $('lEval').textContent = ''; return; }
+  if (L.open.color === 'b') cp = -cp;
+  const c = Math.max(-1000, Math.min(1000, cp)), pct = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+  $('lEvalBar').style.width = pct + '%';
+  $('lEval').textContent = Math.abs(cp) >= 9000 ? (cp > 0 ? 'mat' : 'mat dla rywala') : (cp >= 0 ? '+' : '') + (cp / 100).toFixed(1);
+}
+function lCrumbs(upto, cur) {
+  $('lMoves').innerHTML = L.line.moves.slice(0, upto).map((s, i) => (i % 2 === 0 ? `<span class="mn">${i / 2 + 1}.</span>` : '') +
+    `<a href="#" data-i="${i + 1}" class="${i + 1 === cur ? 'cur' : ''}">${esc(s)}</a>`).join(' ');
+  if (L.mode === 'learn') document.querySelectorAll('#lMoves a').forEach(a => a.onclick = e => { e.preventDefault(); learnMode(+a.dataset.i); });
+}
+function lDraw(ch, lastSan) {
+  const h = ch.history({ verbose: true }), last = h[h.length - 1];
+  L.cg.set({ fen: ch.fen(), orientation: L.open.color === 'w' ? 'white' : 'black', turnColor: colorName(ch.turn()), check: ch.inCheck(),
+    lastMove: last ? [last.from, last.to] : undefined, movable: { color: undefined } });
+  $('lLichess').href = 'https://lichess.org/analysis/standard/' + ch.fen().replace(/ /g, '_');
+}
+function learnMode(n) {
+  L.mode = 'learn'; L.ply = Math.max(0, Math.min(n, L.line.moves.length));
+  $('lLearnBtns').hidden = false; $('lPracBtns').hidden = true;
+  const ch = lBoardAt(L.ply); lDraw(ch);
+  // arrow: the next move of the line, green for your move, red-ish for the opponent's
+  const nx = L.line.moves[L.ply];
+  L.shapes = [];
+  if (nx) { const m = new Chess(ch.fen()).move(nx); L.shapes = [{ orig: m.from, dest: m.to, brush: lMine(L.ply) ? 'green' : 'red' }]; }
+  L.cg.setAutoShapes(L.shapes);
+  lCrumbs(L.line.moves.length, L.ply); lShowEval(L.ply);
+  const note = L.line.notes[String(L.ply)];
+  $('lNote').innerHTML = L.ply === 0 ? `Pozycja startowa. ${esc(L.open.intro)}<br><span class="muted small">Strzałka pokazuje następny ruch: zielona = twój, czerwona = rywala.</span>`
+    : `<b>${Math.ceil(L.ply / 2)}${L.ply % 2 ? '.' : '…'} ${esc(L.line.moves[L.ply - 1])}</b> ${note ? esc(note) : ''}` + (L.ply === L.line.moves.length ? '<br><span class="muted small">Koniec linii. Teraz przećwicz ją z pamięci.</span>' : '');
+}
+$('lPrev').onclick = () => learnMode(L.ply - 1);
+$('lNext').onclick = () => learnMode(L.ply + 1);
+$('lBack').onclick = () => { $('lLesson').hidden = true; $('lList').hidden = false; L.cg.setAutoShapes(L.shapes = []); loadLessons(); };
+$('lLearn').onclick = () => learnMode(0);
+document.addEventListener('keydown', e => {
+  if (location.hash !== '#samouczek' || L.mode !== 'learn' || $('lLesson').hidden || /input|select|textarea/i.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') learnMode(L.ply - 1); if (e.key === 'ArrowRight') learnMode(L.ply + 1);
+});
+function practice() {
+  L.mode = 'practice'; L.ply = 0; L.mistakes = 0; L.busy = false; L.ch = new Chess();
+  $('lLearnBtns').hidden = true; $('lPracBtns').hidden = false;
+  L.cg.setAutoShapes(L.shapes = []); lDraw(L.ch); lCrumbs(0); lShowEval(0);
+  $('lNote').textContent = lMine(0) ? 'Twój ruch. Graj linię z pamięci.' : 'Rywal zaczyna…';
+  pracStep();
+}
+$('lPractice').onclick = practice; $('lAgain').onclick = practice;
+function pracStep() {
+  if (L.ply >= L.line.moves.length) return pracEnd();
+  if (!lMine(L.ply)) {  // the app plays the opponent's line move
+    L.busy = true;
+    setTimeout(() => {
+      if (L.mode !== 'practice') return;
+      L.ch.move(L.line.moves[L.ply]); L.ply++; lDraw(L.ch); lCrumbs(L.ply, L.ply); lShowEval(L.ply);
+      const note = L.line.notes[String(L.ply)];
+      if (note) $('lNote').innerHTML = `<span class="muted">${esc(L.line.moves[L.ply - 1])}: ${esc(note)}</span>`;
+      L.busy = false; pracStep();
+    }, 550);
+    return;
+  }
+  L.cg.set({ turnColor: colorName(L.ch.turn()), movable: { color: colorName(L.ch.turn()), dests: dests(L.ch), events: { after: onLessonMove } } });
+}
+async function onLessonMove(orig, dest) {
+  if (L.mode !== 'practice' || L.busy) return;
+  L.busy = true; L.cg.set({ movable: { color: undefined } });
+  const piece = L.ch.get(orig), promo = piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1') ? 'q' : '';
+  const want = new Chess(L.ch.fen()).move(L.line.moves[L.ply]);
+  const play = () => { L.ch.move(L.line.moves[L.ply]); L.ply++; lDraw(L.ch); lCrumbs(L.ply, L.ply); lShowEval(L.ply); L.busy = false; pracStep(); };
+  if (want.from === orig && want.to === dest) {
+    $('lNote').innerHTML = '<b class="ok">Dobrze.</b> ' + esc(L.line.notes[String(L.ply + 1)] || '');
+    return play();
+  }
+  $('lNote').textContent = 'Sprawdzam ruch…';
+  const r = await api(`/api/lessons/${encodeURIComponent(L.line.id)}/check`, { ply: L.ply, uci: orig + dest + promo });
+  if (r.result === 'alt') {
+    $('lNote').innerHTML = `<b class="ok">${esc(r.san)} też jest dobre</b> (Stockfish), ale w tej linii gramy <b>${esc(want.san)}</b>.`;
+    L.cg.set({ fen: L.ch.fen() }); setTimeout(play, 1400); return;
+  }
+  L.mistakes++;
+  $('lNote').innerHTML = `<b class="bad">Nie ten ruch.</b> W tej linii: <b>${esc(want.san)}</b>` + (r.punish_san ? `. Po ${esc(r.san)} rywal gra ${esc(r.punish_san)} ${r.loss >= 5000 ? 'i to mat albo przegrana' : `i tracisz ok. ${(r.loss / 100).toFixed(1)} pionka`}.` : '.');
+  L.cg.set({ fen: L.ch.fen() }); L.cg.setAutoShapes([{ orig: want.from, dest: want.to, brush: 'green' }]);
+  setTimeout(() => { L.cg.setAutoShapes([]); play(); }, 1800);
+}
+$('lShow').onclick = () => {
+  if (L.mode !== 'practice' || L.busy || L.ply >= L.line.moves.length || !lMine(L.ply)) return;
+  const m = new Chess(L.ch.fen()).move(L.line.moves[L.ply]); L.mistakes++;
+  L.cg.setAutoShapes([{ orig: m.from, dest: m.to, brush: 'green' }]);
+  $('lNote').innerHTML = `Ruch w tej linii: <b>${esc(m.san)}</b>. Zagraj go.`;
+};
+async function pracEnd() {
+  L.cg.set({ movable: { color: undefined } });
+  const ok = L.mistakes === 0;
+  const r = await api(`/api/lessons/${encodeURIComponent(L.line.id)}/result`, { ok });
+  $('lNote').innerHTML += '<br>' + (ok ? `<b class="ok">Linia zagrana bez błędu!</b> Następna powtórka: ${esc(r.due)}.`
+    : `<b class="bad">Koniec linii, błędy: ${L.mistakes}.</b> Wróci jeszcze dziś. Kliknij „Jeszcze raz”.`);
+  L.line.seen++; L.line.next = r.due;
+  $('lStatus').textContent = `Przećwiczona ${L.line.seen}×, następna powtórka: ${r.due}.`;
 }
 
 /* ---------------- settings ---------------- */

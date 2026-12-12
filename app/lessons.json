@@ -1,0 +1,966 @@
+{
+  "_doc": "Opening tutorial. Moves are SAN from the start position; notes are keyed by ply (1 = White's first move). Every line is checked by tools/verify_lessons.py: the learner's moves must stay within the tolerance of Stockfish's best, opponent mistakes must be real mistakes. The verifier writes 'ev' (eval after each ply, cp from White's view).",
+  "openings": [
+    {
+      "id": "budapest",
+      "name": "Gambit budapeszteński",
+      "color": "b",
+      "intro": "Po 1.d4 Nf6 2.c4 grasz 2…e5 i oddajesz pionka. Zwykle szybko go odzyskujesz skoczkiem z g4 i drugim skoczkiem z c6, a w zamian masz aktywne figury i prostą grę.",
+      "lines": [
+        {
+          "id": "budapest-bf4",
+          "name": "4.Bf4: główna linia",
+          "moves": "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 e3 Ngxe5 Nxe5 Nxe5 Be2 O-O O-O",
+          "notes": {
+            "4": "Gambit: pionek e5 za szybki rozwój. Stockfish daje tu białym ok. +0,6, więc to ryzyko, ale biały musi znać dokładne odpowiedzi.",
+            "6": "Skoczek od razu atakuje pionka e5.",
+            "7": "Biały broni e5 gońcem.",
+            "8": "Drugi atak na e5.",
+            "10": "Szach gońcem: biały musi zablokować, a ty zyskujesz tempo do roszady.",
+            "12": "Trzeci atak na e5. Hetman broni też gońca b4.",
+            "14": "Pionek odzyskany.",
+            "16": "Materiał równy, a twój skoczek stoi pięknie na e5.",
+            "18": "Roszada i spokojna gra. Typowe plany: d6, a5 albo atak f5."
+          },
+          "ev": [
+            21,
+            24,
+            25,
+            78,
+            88,
+            94,
+            52,
+            42,
+            48,
+            43,
+            39,
+            35,
+            31,
+            32,
+            30,
+            38,
+            44,
+            33,
+            38
+          ],
+          "gambit": [
+            4
+          ]
+        },
+        {
+          "id": "budapest-trap-a3",
+          "name": "Pułapka: 7.a3 i mat Nd3",
+          "trap": true,
+          "moves": "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 a3 Ngxe5 axb4 Nd3#",
+          "notes": {
+            "13": "Biały przegania gońca. Nie cofaj go, tylko bij na e5.",
+            "14": "Teraz goniec wisi, ale zobacz, co się stanie, jeśli biały go weźmie.",
+            "15": "Błąd! Biały bierze gońca.",
+            "16": "Mat. Król nie ma pól: e2 i d1 blokują własne figury, a skoczek z d3 szachuje. To słynna pułapka tego gambitu."
+          },
+          "ev": [
+            30,
+            22,
+            27,
+            94,
+            94,
+            84,
+            47,
+            69,
+            54,
+            55,
+            36,
+            33,
+            35,
+            35,
+            -9990,
+            -10000
+          ],
+          "gambit": [
+            4
+          ]
+        },
+        {
+          "id": "budapest-nf3",
+          "name": "4.Nf3",
+          "moves": "d4 Nf6 c4 e5 dxe5 Ng4 Nf3 Bc5 e3 Nc6 Be2 Ngxe5 Nxe5 Nxe5 O-O O-O Nc3 d6",
+          "notes": {
+            "7": "Biały broni e5 skoczkiem.",
+            "8": "Goniec celuje w f2 i przygotowuje roszadę.",
+            "10": "Drugi atak na e5.",
+            "12": "Pionek odzyskany.",
+            "18": "Pewna pozycja: rozwijasz gońca c8 i myślisz o f5 albo a5."
+          },
+          "ev": [
+            29,
+            34,
+            27,
+            91,
+            90,
+            88,
+            54,
+            51,
+            62,
+            51,
+            58,
+            65,
+            73,
+            71,
+            35,
+            56,
+            42,
+            38
+          ],
+          "gambit": [
+            4
+          ]
+        },
+        {
+          "id": "budapest-d5",
+          "name": "3.d5: biały nie bierze",
+          "moves": "d4 Nf6 c4 e5 d5 Bc5 Nc3 O-O e3 d6 Nf3 a5",
+          "notes": {
+            "5": "Biały nie przyjmuje gambitu i zamyka centrum.",
+            "6": "Goniec wychodzi przed d6, żeby nie zamknąć go pionkami.",
+            "10": "d6 utrwala centrum.",
+            "12": "a5 nie pozwala białemu przegonić gońca ruchem b4. Dalej często Na6 i Nc5 albo Nbd7."
+          },
+          "ev": [
+            30,
+            25,
+            24,
+            94,
+            -21,
+            -12,
+            -25,
+            -23,
+            -22,
+            -22,
+            -37,
+            -28
+          ],
+          "gambit": [
+            4
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "chess.com: Budapest Gambit",
+          "url": "https://www.chess.com/openings/Budapest-Gambit"
+        }
+      ]
+    },
+    {
+      "id": "caro",
+      "name": "Obrona Caro-Kann",
+      "color": "b",
+      "intro": "1.e4 c6 i potem d5. Solidna obrona: najpierw stawiasz mocny pionek d5, a gońca c8 wyprowadzasz przed ruchem e6, żeby nie został zamknięty.",
+      "lines": [
+        {
+          "id": "caro-classical",
+          "name": "Klasyczna 4…Bf5",
+          "moves": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6 Bd2 Ngf6 O-O-O Be7",
+          "notes": {
+            "2": "c6 przygotowuje d5.",
+            "8": "Najważniejsza idea Caro-Kann: goniec wychodzi przed e6.",
+            "9": "Skoczek atakuje gońca, goniec się cofa.",
+            "11": "Biały grozi h5 i złapaniem gońca.",
+            "12": "h6 daje gońcowi pole h7.",
+            "16": "Goniec bezpieczny na h7.",
+            "18": "Wymiana gońców: twój najgorszy problem znika.",
+            "20": "Dopiero teraz e6, gdy goniec jest wymieniony.",
+            "24": "Solidnie. Zwykle roszada krótka i potem c5 albo Qc7."
+          },
+          "ev": [
+            39,
+            32,
+            31,
+            46,
+            38,
+            38,
+            41,
+            38,
+            43,
+            42,
+            37,
+            36,
+            36,
+            34,
+            40,
+            37,
+            31,
+            41,
+            40,
+            32,
+            31,
+            26,
+            25,
+            29
+          ]
+        },
+        {
+          "id": "caro-qe2-trap",
+          "name": "Pułapka 5.Qe2 (uważaj na Ngf6??)",
+          "moves": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ndf6",
+          "notes": {
+            "8": "Linia z 4…Nd7.",
+            "9": "Hetman na e2 ustawia pułapkę.",
+            "10": "Dobrze: Ndf6 atakuje skoczka. Naturalne 5…Ngf6?? przegrywa od razu po 6.Nd6 mat, bo pionek e7 jest związany hetmanem."
+          },
+          "ev": [
+            39,
+            38,
+            37,
+            45,
+            30,
+            39,
+            41,
+            42,
+            29,
+            28
+          ],
+          "avoid_trap": true,
+          "avoid": [
+            {
+              "ply": 10,
+              "san": "Ngf6"
+            }
+          ]
+        },
+        {
+          "id": "caro-advance",
+          "name": "Atak pionkowy 3.e5",
+          "moves": "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Ne7",
+          "notes": {
+            "5": "Biały zamyka centrum i zabiera ci pole f6.",
+            "6": "Znowu goniec przed e6.",
+            "10": "c5: atak na podstawę łańcucha białych pionków.",
+            "12": "Wymiana otwiera grę figurom.",
+            "14": "Skoczek idzie na c6 albo f5. Plan: Nbc6, Qb6, atak na pionka e5."
+          },
+          "ev": [
+            17,
+            38,
+            39,
+            40,
+            46,
+            39,
+            44,
+            48,
+            48,
+            47,
+            53,
+            52,
+            36,
+            45
+          ]
+        },
+        {
+          "id": "caro-fantasy",
+          "name": "Fantazja 3.f3",
+          "moves": "e4 c6 d4 d5 f3 e6 Nc3 Bb4 Bd2 Ne7",
+          "notes": {
+            "5": "Fantazja: biały broni e4 pionkiem f.",
+            "6": "Najprostsza odpowiedź: e6 i spokojny rozwój. Goniec c8 tym razem zostaje w domu, bo f3 i tak osłabia białym pole e3 i ukośną a7–g1.",
+            "8": "Goniec wiąże skoczka i naciska na e4.",
+            "10": "Skoczek na e7, bo f6 może być atakowane przez e5. Dalej często dxe4 i c5."
+          },
+          "ev": [
+            24,
+            35,
+            34,
+            44,
+            36,
+            39,
+            26,
+            22,
+            24,
+            19
+          ]
+        },
+        {
+          "id": "caro-exchange",
+          "name": "Wymienna 3.exd5",
+          "moves": "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6",
+          "notes": {
+            "6": "Bij pionkiem c: masz pionka d5 w centrum.",
+            "12": "Goniec wychodzi przed e6.",
+            "13": "Biały atakuje pionka b7.",
+            "14": "Hetman broni b7 i łączy się z resztą figur.",
+            "16": "Równa pozycja. Typowy plan: Bd6, roszada i atak pionkami skrzydła hetmańskiego (b5–b4)."
+          },
+          "ev": [
+            14,
+            31,
+            30,
+            40,
+            23,
+            16,
+            13,
+            14,
+            23,
+            20,
+            18,
+            13,
+            17,
+            16,
+            13,
+            17
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Wikipedia: Caro–Kann Defence",
+          "url": "https://en.wikipedia.org/wiki/Caro%E2%80%93Kann_Defence"
+        },
+        {
+          "title": "Wikibooks: teoria 1.e4 c6",
+          "url": "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._e4/1...c6"
+        }
+      ]
+    },
+    {
+      "id": "bishop",
+      "name": "Debiut gońca",
+      "color": "w",
+      "intro": "1.e4 e5 2.Bc4. Goniec od razu celuje w f7, a ty możesz grać spokojnie: d3, Nf3, c3, roszada.",
+      "lines": [
+        {
+          "id": "bishop-nf6",
+          "name": "2…Nf6 3.d3",
+          "moves": "e4 e5 Bc4 Nf6 d3 Bc5 Nf3 d6 c3 O-O O-O a6 Bb3 Ba7 Nbd2",
+          "notes": {
+            "3": "Goniec na c4 celuje w f7.",
+            "5": "d3 spokojnie broni e4.",
+            "9": "c3 przygotowuje d4 i daje gońcowi odwrót.",
+            "13": "Goniec cofa się na b3, zanim czarni zagrają d5 albo b5.",
+            "15": "Skoczek przez d2 idzie na f1 i g3 albo e3. Plan: Re1, h3, Nf1–g3."
+          },
+          "ev": [
+            12,
+            18,
+            2,
+            7,
+            -18,
+            8,
+            17,
+            13,
+            6,
+            10,
+            8,
+            11,
+            16,
+            15,
+            19
+          ]
+        },
+        {
+          "id": "bishop-nc6",
+          "name": "2…Nc6",
+          "moves": "e4 e5 Bc4 Nc6 Nf3 Nf6 d3 Be7 O-O O-O Re1 d6 c3",
+          "notes": {
+            "5": "Teraz to już pozycja jak w partii włoskiej.",
+            "11": "Wieża wspiera e4 i przygotowuje d4.",
+            "13": "c3: plan d4 albo spokojnie Nbd2–f1–g3."
+          },
+          "ev": [
+            26,
+            20,
+            -3,
+            12,
+            17,
+            16,
+            18,
+            27,
+            23,
+            18,
+            8,
+            15,
+            10
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Wikipedia: Bishop's Opening",
+          "url": "https://en.wikipedia.org/wiki/Bishop%27s_Opening"
+        },
+        {
+          "title": "Lichess: Bishop's Opening",
+          "url": "https://lichess.org/opening/Bishops_Opening"
+        }
+      ]
+    },
+    {
+      "id": "italian",
+      "name": "Partia włoska",
+      "color": "w",
+      "intro": "1.e4 e5 2.Nf3 Nc6 3.Bc4. Spokojny wariant z c3 i d3 to dziś standard: budujesz centrum powoli i przygotowujesz d4.",
+      "lines": [
+        {
+          "id": "italian-giuoco",
+          "name": "Giuoco pianissimo",
+          "moves": "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O a4 a6 Re1 Ba7 h3",
+          "notes": {
+            "7": "c3 przygotowuje d4.",
+            "9": "d3: najpierw rozwój, centrum później.",
+            "13": "a4 zdobywa miejsce i blokuje b5.",
+            "17": "h3 zabiera pole g4 gońcowi i skoczkowi czarnych. Dalej Nbd2–f1–g3."
+          },
+          "ev": [
+            23,
+            20,
+            20,
+            22,
+            10,
+            12,
+            8,
+            13,
+            11,
+            15,
+            11,
+            13,
+            8,
+            21,
+            22,
+            24,
+            18
+          ]
+        },
+        {
+          "id": "italian-two-knights",
+          "name": "Dwa skoczki 3…Nf6",
+          "moves": "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 c3",
+          "notes": {
+            "7": "d3 broni e4. Atak 4.Ng5 jest ostry, ale spokojna gra daje równie dobre pozycje.",
+            "11": "Wieża na e1 broni e4.",
+            "13": "c3: przygotowanie d4 i miejsce dla gońca na c2."
+          },
+          "ev": [
+            21,
+            15,
+            21,
+            17,
+            13,
+            16,
+            16,
+            22,
+            18,
+            21,
+            23,
+            14,
+            7
+          ]
+        },
+        {
+          "id": "italian-blackburne",
+          "name": "Pułapka 3…Nd4 (nie bierz e5)",
+          "moves": "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4 O-O",
+          "notes": {
+            "6": "Nd4 to słaby ruch z pułapką. Kusi 4.Nxe5?, ale po 4…Qg5! czarni atakują g2 i skoczka naraz.",
+            "7": "Najprościej wymienić skoczka.",
+            "9": "Masz przewagę w rozwoju. Potem c3 albo d3 i Be1."
+          },
+          "ev": [
+            33,
+            32,
+            26,
+            30,
+            11,
+            118,
+            143,
+            135,
+            150
+          ],
+          "avoid_trap": true,
+          "avoid": [
+            {
+              "ply": 7,
+              "san": "Nxe5",
+              "min": 50
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Wikipedia: Giuoco Piano",
+          "url": "https://en.wikipedia.org/wiki/Giuoco_Piano"
+        },
+        {
+          "title": "chess.com: Italian Game",
+          "url": "https://www.chess.com/openings/Italian-Game"
+        }
+      ]
+    },
+    {
+      "id": "ruy",
+      "name": "Partia hiszpańska",
+      "color": "w",
+      "intro": "1.e4 e5 2.Nf3 Nc6 3.Bb5. Goniec atakuje skoczka, który broni e5. Gra jest spokojna, a twój plan to c3 i d4.",
+      "lines": [
+        {
+          "id": "ruy-closed",
+          "name": "Zamknięta",
+          "moves": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3",
+          "notes": {
+            "5": "Goniec atakuje obrońcę e5.",
+            "7": "Cofasz się, ale nadal wiążesz skoczka.",
+            "9": "Roszada: e4 jeszcze nie wisi, bo po Nxe4 wieża i d4 odzyskują pionka.",
+            "11": "Teraz e4 jest pewnie broniony.",
+            "15": "c3 przygotowuje d4.",
+            "17": "h3 zabiera gońcowi pole g4. Potem d4 albo d3 i Nbd2–f1–g3."
+          },
+          "ev": [
+            17,
+            15,
+            19,
+            12,
+            20,
+            25,
+            26,
+            31,
+            34,
+            37,
+            32,
+            33,
+            27,
+            39,
+            34,
+            42,
+            34
+          ]
+        },
+        {
+          "id": "ruy-berlin-d3",
+          "name": "Berlińska: spokojnie 4.d3",
+          "moves": "e4 e5 Nf3 Nc6 Bb5 Nf6 d3 Bc5 c3 O-O O-O d6 h3",
+          "notes": {
+            "6": "Berlińska: czarni atakują e4.",
+            "7": "d3 broni e4 i unika ostrych linii.",
+            "9": "c3 przygotowuje d4 i daje gońcowi odwrót na c2 albo a4.",
+            "13": "Spokojna pozycja. Plan: Nbd2–f1–g3, Bg5."
+          },
+          "ev": [
+            12,
+            13,
+            13,
+            17,
+            17,
+            16,
+            9,
+            12,
+            13,
+            14,
+            18,
+            19,
+            12
+          ]
+        },
+        {
+          "id": "ruy-noah",
+          "name": "Pułapka: arka Noego",
+          "moves": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 d4 b5 Bb3 Nxd4 Nxd4 exd4 c3",
+          "notes": {
+            "12": "Czarni oddają skoczka za pionka d4.",
+            "14": "Uwaga! Naturalne 8.Qxd4?? przegrywa gońca po 8…c5! i 9…c4: goniec na b3 zostaje złapany pionkami.",
+            "15": "Dobrze: c3 i goniec ma odwrót na c2. Spokojne 8.Bd5 też jest w porządku."
+          },
+          "ev": [
+            24,
+            27,
+            27,
+            29,
+            26,
+            37,
+            34,
+            55,
+            9,
+            9,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "avoid_trap": true,
+          "avoid": [
+            {
+              "ply": 15,
+              "san": "Qxd4"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Wikipedia: Ruy Lopez",
+          "url": "https://en.wikipedia.org/wiki/Ruy_Lopez"
+        },
+        {
+          "title": "chess.com: Ruy Lopez",
+          "url": "https://www.chess.com/openings/Ruy-Lopez-Opening"
+        }
+      ]
+    },
+    {
+      "id": "london",
+      "name": "System londyński",
+      "color": "w",
+      "intro": "1.d4 i 2.Bf4. Prawie zawsze ten sam układ: e3, Nf3, c3, Nbd2, Bd3, roszada. Mało teorii, dużo spokojnej gry.",
+      "lines": [
+        {
+          "id": "london-c5",
+          "name": "Przeciw d5 i c5",
+          "moves": "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3",
+          "notes": {
+            "3": "Goniec wychodzi przed e3, żeby nie był zamknięty.",
+            "9": "c3 trzyma d4 i robi miejsce dla gońca.",
+            "13": "Nie wymieniaj gońca, tylko cofnij go na g3, żeby czarni nie zyskali pary gońców.",
+            "15": "Typowy układ. Plan: roszada, Qe2, Ne5, czasem atak f4."
+          },
+          "ev": [
+            20,
+            23,
+            3,
+            8,
+            10,
+            5,
+            1,
+            -4,
+            -2,
+            9,
+            19,
+            17,
+            19,
+            16,
+            15
+          ]
+        },
+        {
+          "id": "london-kid",
+          "name": "Przeciw g6",
+          "moves": "d4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3 c5 c3",
+          "notes": {
+            "9": "Goniec na e2 jest skromny, ale pewny.",
+            "11": "h3 daje gońcowi f4 pole h2 i zabiera g4 czarnym.",
+            "13": "c3 trzyma d4. Plan: roszada, Nbd2 i grasz w centrum."
+          },
+          "ev": [
+            25,
+            24,
+            7,
+            7,
+            4,
+            13,
+            15,
+            16,
+            11,
+            12,
+            19,
+            18,
+            -15
+          ]
+        },
+        {
+          "id": "london-qb6",
+          "name": "Atak 4…Qb6 na b2",
+          "moves": "d4 d5 Bf4 c5 e3 Nc6 c3 Qb6 Qb3",
+          "notes": {
+            "8": "Hetman atakuje pionka b2.",
+            "9": "Najprościej: hetman broni b2 i proponuje wymianę. Po wymianie twój pionek a idzie na b3 i otwiera linię a dla wieży."
+          },
+          "ev": [
+            23,
+            23,
+            10,
+            12,
+            -1,
+            -8,
+            -2,
+            2,
+            -26
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Wikipedia: London System",
+          "url": "https://en.wikipedia.org/wiki/London_System"
+        },
+        {
+          "title": "Wikibooks: teoria 1.d4 d5 2.Bf4",
+          "url": "https://en.wikibooks.org/wiki/Chess_Opening_Theory/1._d4/1...d5/2._Bf4"
+        }
+      ]
+    },
+    {
+      "id": "sicilian",
+      "name": "Przeciw sycylijskiej: 2.c3",
+      "color": "w",
+      "intro": "1.e4 c5 2.c3 (wariant Alapina). Mało teorii, logiczne plany: chcesz zbudować centrum d4 i e4.",
+      "lines": [
+        {
+          "id": "sicilian-nf6",
+          "name": "2…Nf6",
+          "moves": "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4 Nb6 Bb5",
+          "notes": {
+            "3": "c3 przygotowuje d4.",
+            "5": "Skoczek jest przeganiany.",
+            "11": "Masz pionki d4 i e5 w centrum.",
+            "13": "Goniec atakuje skoczka na d5.",
+            "15": "Goniec wiąże skoczka c6. Plan: roszada, Nc3 i nacisk na e5/d6."
+          },
+          "ev": [
+            15,
+            24,
+            13,
+            5,
+            17,
+            19,
+            8,
+            2,
+            5,
+            10,
+            -3,
+            -7,
+            -6,
+            0,
+            -4
+          ]
+        },
+        {
+          "id": "sicilian-d5",
+          "name": "2…d5",
+          "moves": "e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 e6 Be2 Nc6 O-O cxd4 cxd4 Be7 Nc3",
+          "notes": {
+            "5": "Bij, bo c3 zabrało hetmanowi pole c3.",
+            "7": "d4: budujesz centrum, a hetman czarnych na d5 będzie jeszcze atakowany przez Nc3.",
+            "17": "Skoczek z tempem atakuje hetmana. Masz izolowanego pionka d4, ale aktywne figury."
+          },
+          "ev": [
+            12,
+            23,
+            -2,
+            17,
+            10,
+            13,
+            15,
+            18,
+            9,
+            6,
+            -1,
+            5,
+            11,
+            17,
+            9,
+            12,
+            7
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "chess.com: Alapin Sicilian",
+          "url": "https://chess.com/openings/Alapin-Sicilian-Defense"
+        },
+        {
+          "title": "Wikiwand: Alapin Variation",
+          "url": "https://www.wikiwand.com/en/articles/Sicilian_Defence,_Alapin_Variation"
+        }
+      ]
+    },
+    {
+      "id": "scandi",
+      "name": "Przeciw skandynawskiej",
+      "color": "w",
+      "intro": "1.e4 d5. Hetman czarnych szybko wychodzi na środek, więc zyskujesz tempo, atakując go figurami. Uważaj na sztuczki z hetmanem na a5.",
+      "lines": [
+        {
+          "id": "scandi-qa5",
+          "name": "3…Qa5: główna linia",
+          "moves": "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2 e6",
+          "notes": {
+            "5": "Skoczek z tempem atakuje hetmana.",
+            "11": "Goniec na c4 celuje w e6 i f7.",
+            "13": "Bd2: po ruchu skoczka c3 grozi odkryty atak na hetmana a5.",
+            "14": "Dalej Qe2 albo Nd5 z ciekawą grą. Pamiętaj: hetman na a5 może zostać złapany, jeśli zabraknie mu pól."
+          },
+          "ev": [
+            14,
+            55,
+            60,
+            63,
+            61,
+            68,
+            66,
+            48,
+            62,
+            53,
+            64,
+            64,
+            48,
+            53
+          ]
+        },
+        {
+          "id": "scandi-qd6",
+          "name": "3…Qd6",
+          "moves": "e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 c6 Be2 Bf5 O-O",
+          "notes": {
+            "6": "Qd6: hetman bliżej domu.",
+            "9": "Spokojny rozwój. Uważaj na Nb5: ruch kusi, ale bez wsparcia nic nie daje.",
+            "13": "Rozwinięty i bezpieczny. Plan: Ne5 albo Nh4 na gońca f5, potem c4."
+          },
+          "ev": [
+            13,
+            58,
+            54,
+            60,
+            55,
+            69,
+            56,
+            56,
+            64,
+            57,
+            43,
+            59,
+            45
+          ]
+        },
+        {
+          "id": "scandi-nf6",
+          "name": "2…Nf6",
+          "moves": "e4 d5 exd5 Nf6 d4 Nxd5 Nf3 g6 c4 Nb6 Nc3 Bg7 h3",
+          "notes": {
+            "4": "Czarni odbiorą pionka skoczkiem.",
+            "9": "c4 przegania skoczka: masz duże centrum.",
+            "13": "h3 zabiera gońcowi g4. Plan: Be3, Be2, roszada."
+          },
+          "ev": [
+            16,
+            54,
+            55,
+            55,
+            56,
+            63,
+            61,
+            87,
+            81,
+            78,
+            79,
+            67,
+            81
+          ]
+        },
+        {
+          "id": "scandi-b4",
+          "name": "Twój gambit 4.b4: jak go grać",
+          "moves": "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Rb1 Qd6 Nf3",
+          "notes": {
+            "7": "Gambit b4. Szczerze: Stockfish woli 4.d4 (ok. +0,7). Po b4 ocena jest mniej więcej równa, więc to gorsza, ale grywalna próba z otwartą linią b i tempami na hetmanie.",
+            "9": "Wieża z tempem na hetmana.",
+            "10": "Najlepsza odpowiedź czarnych: hetman wraca na d6.",
+            "11": "Rozwijaj się: Nf3, d4, Bc4. Nie graj tu 6.Nb5?!: po 6…Qd8 skoczek nie ma czego atakować i to czarni stoją lepiej (Stockfish: ok. pół pionka dla czarnych)."
+          },
+          "ev": [
+            33,
+            73,
+            58,
+            81,
+            78,
+            80,
+            -15,
+            -24,
+            -31,
+            -17,
+            -14
+          ],
+          "gambit": [
+            7
+          ],
+          "avoid": [
+            {
+              "ply": 11,
+              "san": "Nb5",
+              "min": 25
+            }
+          ]
+        },
+        {
+          "id": "scandi-b4-trap-qa5",
+          "name": "Gambit b4: pułapka 5…Qa5",
+          "trap": true,
+          "moves": "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Rb1 Qa5 Rb5 Qb6 Rxb6",
+          "notes": {
+            "10": "Hetman wraca na a5, ale tam brakuje mu pól.",
+            "11": "Wieża atakuje hetmana, a pole b5 broni skoczek c3. Jedyna dobra odpowiedź czarnych to 6…Qa6.",
+            "12": "Błąd: na b6 hetman stoi na linii wieży.",
+            "13": "Wygrywasz hetmana za wieżę."
+          },
+          "ev": [
+            24,
+            53,
+            59,
+            73,
+            67,
+            67,
+            -17,
+            -22,
+            -21,
+            24,
+            31,
+            495,
+            487
+          ],
+          "gambit": [
+            7
+          ]
+        },
+        {
+          "id": "scandi-b4-qc5",
+          "name": "Gambit b4: 5…Qc5 i fałszywe Ba3",
+          "moves": "e4 d5 exd5 Qxd5 Nc3 Qa5 b4 Qxb4 Rb1 Qc5 Nf3",
+          "notes": {
+            "10": "Hetman na c5.",
+            "11": "Rozwój. Kusi 6.Ba3?, ale hetman po prostu bije gońca: 6…Qxa3 i tracisz figurę. Hetman ma za dużo pól, żeby go złapać."
+          },
+          "ev": [
+            22,
+            63,
+            61,
+            71,
+            64,
+            67,
+            -21,
+            -20,
+            -15,
+            39,
+            27
+          ],
+          "gambit": [
+            7
+          ],
+          "avoid": [
+            {
+              "ply": 11,
+              "san": "Ba3"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Wikipedia: Scandinavian Defense",
+          "url": "https://en.wikipedia.org/wiki/Scandinavian_Defense"
+        },
+        {
+          "title": "chess.com: Scandinavian Defense",
+          "url": "https://www.chess.com/openings/Scandinavian-Defense"
+        }
+      ]
+    }
+  ]
+}

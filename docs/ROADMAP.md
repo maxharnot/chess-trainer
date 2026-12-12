@@ -18,6 +18,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Bug fixes: free play from a puzzle (#7), defender Elo no longer weakens later analysis (#6).
 - "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
+- Opening tutorial ("Samouczek"): Budapest, Caro-Kann (classical, advance, Fantasy, exchange, 5.Qe2 trap), Bishop's Opening, Italian, Ruy Lopez, London, Alapin vs the Sicilian, Scandinavian incl. Max's 4.b4 gambit and its traps. Short idea notes, all moves verified by Stockfish, learn + practice mode with SRS, reading links per opening.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
 ## Next (in priority order)
