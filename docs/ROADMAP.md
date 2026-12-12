@@ -27,8 +27,8 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - ~~Build a repertoire tree from Max's own games (per colour), with results and Stockfish eval at every branch.~~ Done ("Debiuty" tab).
 - ~~What opponents at his level actually play: Lichess opening explorer API (`explorer.lichess.ovh/lichess`, filter ratings 1200–1600, speeds bullet/blitz). chess.com has no explorer API.~~ Done; the explorer needs a Lichess token since 2025.
 - ~~Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).~~ Done. Follow-ups: count drill moves in the daily plan, a "due only" drill that starts at due positions.
-- Deviation detection: after each synced game, show where he left his repertoire and what it cost (eval drop).
-- Gap finder: lines with the largest point loss (known: Budapest after 3.d5 and 3.dxe5 Ng4 4.Bf4 – main line 4…Nc6 5.Nf3 Bb4+ 6.Nbd2 Qe7), each candidate repair verified by Stockfish.
+- ~~Deviation detection~~ Done ("Gdzie schodzisz z teorii" in Debiuty: first move off the tutorial line or repertoire in recent games, with its eval cost and a link to the lesson).
+- ~~Gap finder~~ Done ("Dziury w debiutach": positions with the most points lost vs 50%, a fresh Stockfish search says whether the usual move needs a repair or the points go later).
 - Opening explanations must come from engine + statistics, not an LLM.
 
 ### 2. "What does the opponent threaten?" trainer – done, possible follow-ups
