@@ -84,3 +84,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .src a,#lLichess{color:var(--ink)}
 .row[hidden]{display:none}
 #lMoves a.cur{background:color-mix(in srgb,var(--acc) 35%,transparent);font-weight:700}
+
+.odet{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.odet summary{cursor:pointer;font-weight:700}
+.gap{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;cursor:pointer}.gap:hover{border-color:var(--mute)}.gap .row{margin-top:0}
+.odet .otree td{white-space:normal}
