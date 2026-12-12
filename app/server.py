@@ -189,6 +189,37 @@ def threat_check():
     fn = threats.check_threat if j.get("stage") == "spot" else threats.check_defense
     return jsonify(fn(j["fen"], j["uci"], j["expected"]))
 
+# ---------- middlegame plans ----------
+@app.get("/api/plan/next")
+def plan_next():
+    from . import plans
+    skip = request.args.get("skip", "")
+    p = db.one("SELECT * FROM plans WHERE due<=? AND id!=? ORDER BY box ASC, COALESCE(last_ts,'') ASC, RANDOM() LIMIT 1", (db.today(), skip))
+    extra = False
+    if not p:
+        p = db.one("SELECT * FROM plans WHERE id!=? ORDER BY due ASC, RANDOM() LIMIT 1", (skip,)); extra = True
+    if not p:
+        g = db.one("SELECT COUNT(*) n, COALESCE(SUM(analyzed=1 AND plans_mined=1),0) m FROM games")
+        return jsonify({"empty": True, "mined": g["m"], "games": g["n"], "state": sync.STATUS["state"]})
+    o = plans.out(p); o["extra"] = extra
+    return jsonify(o)
+
+@app.post("/api/plan/<pid>/check")
+def plan_check(pid):
+    from . import plans
+    return jsonify(plans.check(pid, request.json.get("uci", "")))
+
+@app.post("/api/plan/<pid>/answer")
+def plan_answer(pid):
+    ok = bool(request.json.get("ok"))
+    p = db.one("SELECT * FROM plans WHERE id=?", (pid,))
+    if not p: return jsonify(error="not found"), 404
+    box = min(p["box"] + 1, len(INTERVALS) - 1) if ok else 0
+    due = add_days(INTERVALS[p["box"]]) if ok else db.today()
+    db.exec_("UPDATE plans SET box=?, due=?, seen=seen+1, correct=correct+?, last_ts=? WHERE id=?", (box, due, int(ok), now(), pid))
+    db.exec_("INSERT INTO attempts(kind,ref_id,ts,day,ok) VALUES('plan',?,?,?,?)", (pid, now(), db.today(), int(ok)))
+    return jsonify(box=box, due=due)
+
 # ---------- conversions ----------
 @app.get("/api/conversion/next")
 def conversion_next():

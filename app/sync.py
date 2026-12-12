@@ -223,6 +223,17 @@ def run_sync(fetch=True):
                     traceback.print_exc()
                     db.exec_("UPDATE games SET threats_mined=1 WHERE id=?", (r["id"],))
                 STATUS["done"] = i + 1
+            from . import plans
+            pm = db.rows("SELECT * FROM games WHERE analyzed=1 AND plans_mined=0 ORDER BY end_time DESC")
+            STATUS.update(state="plans", total=len(pm), done=0)
+            for i, r in enumerate(pm):
+                STATUS["msg"] = f"Szukam pozycji do planowania w partii {i+1}/{len(pm)}"
+                try:
+                    plans.mine_game(r)
+                except Exception:
+                    traceback.print_exc()
+                    db.exec_("UPDATE games SET plans_mined=1 WHERE id=?", (r["id"],))
+                STATUS["done"] = i + 1
             STATUS.update(state="idle", msg="Gotowe.", last=datetime.datetime.now().isoformat(timespec="minutes"))
             db.set_setting("last_sync", STATUS["last"])
         except Exception as e:
