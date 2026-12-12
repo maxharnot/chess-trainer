@@ -16,6 +16,7 @@
     <a href="#dzis" data-v="dzis">Dziś</a>
     <a href="#zadania" data-v="zadania">Zadania</a>
     <a href="#grozby" data-v="grozby">Groźby</a>
+    <a href="#plany" data-v="plany">Plany</a>
     <a href="#dogrywka" data-v="dogrywka">Dogrywka</a>
     <a href="#debiuty" data-v="debiuty">Debiuty</a>
     <a href="#postepy" data-v="postepy">Postępy</a>
@@ -70,6 +71,26 @@
         <button class="primary" id="pNext">Następne →</button>
       </div>
       <p class="muted small" id="pBox"></p>
+    </aside>
+  </div>
+</section>
+
+<!-- PLANY -->
+<section id="v-plany" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="plBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <span class="tag">Plan w grze środkowej</span>
+      <h2 id="plStage"></h2>
+      <p class="muted" id="plMeta"></p>
+      <div class="msg" id="plMsg"></div>
+      <div id="plEx" class="ex" hidden></div>
+      <div class="row wrap">
+        <button id="plPlan" hidden>Pokaż plan Stockfisha</button>
+        <button class="primary" id="plNext">Następne →</button>
+      </div>
+      <p class="muted small" id="plBox"></p>
+      <p class="muted small">Spokojne pozycje z twoich partii (ruchy 11–35), w których bez wielkiego błędu oddałeś trochę przewagi. To nie taktyka: szukasz dobrego planu. Dobry jest każdy ruch, który Stockfish ocenia najwyżej 0,3 pionka gorzej od najlepszego. Potem zobaczysz trzy najlepsze ruchy silnika i jego plan na planszy.</p>
     </aside>
   </div>
 </section>

@@ -18,7 +18,7 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'plany', 'dogrywka', 'debiuty', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
   // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
@@ -34,6 +34,8 @@ function show() {
   if (v === 'grozby' && !TT.cur) nextThreat();
   if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
+  if (v === 'plany') { if (!PL.cur) nextPlan(); else requestAnimationFrame(() => { PL.cg.redrawAll(); PL.cg.setAutoShapes(PL.shapes); }); }
+  else if (typeof PL !== 'undefined') PL.cg.setAutoShapes([]);
   if (v === 'ustawienia') loadSettings();
 }
 window.addEventListener('hashchange', show);
@@ -396,6 +398,68 @@ $('pNext').onclick = () => {
 };
 $('pKind').onchange = () => { P.cur = null; nextPuzzle(); };
 $('pPlay').onclick = () => { startGame({ fen: P.cur.fen, free: true, title: 'Trening z pozycji zadania', meta: 'Grasz dalej z pozycji zadania przeciw Stockfishowi. Wynik się nie zapisuje.' }); location.hash = 'dogrywka'; };
+
+/* ---------------- middlegame plans ---------------- */
+const PL = { cur: null, done: false, busy: false, shapes: [], seq: 0 };
+PL.cg = Chessground($('plBoard'), { movable: { free: false, showDests: true }, draggable: { showGhost: true }, animation: { duration: 250 } });
+const evalTxt = cp => Math.abs(cp) >= 9000 ? (cp > 0 ? 'mat' : 'mat dla rywala') : (cp >= 0 ? '+' : '−') + (Math.abs(cp) / 100).toFixed(2);
+async function nextPlan() {
+  const p = await api(`/api/plan/next?skip=${encodeURIComponent(PL.cur ? PL.cur.id : '')}`);
+  PL.seq++; PL.shapes = []; PL.cg.setAutoShapes([]);
+  if (!p || p.empty) {
+    PL.cur = null; $('plStage').textContent = 'Brak pozycji';
+    $('plMsg').textContent = p && p.games ? `Pozycje do planowania powstają w tle podczas synchronizacji (sprawdzone ${p.mined} z ${p.games} partii).` : 'Najpierw zsynchronizuj partie z chess.com.';
+    return;
+  }
+  PL.cur = p; PL.done = false; PL.busy = false; PL.ch = new Chess(p.fen);
+  const side = PL.ch.turn(), g = p.game || {};
+  PL.cg.set({ fen: p.fen, orientation: colorName(side), turnColor: colorName(side), lastMove: undefined, check: false,
+    movable: { color: colorName(side), dests: dests(PL.ch), events: { after: onPlanMove } } });
+  $('plStage').textContent = `${side === 'w' ? 'Białe' : 'Czarne'} grają: jaki jest dobry plan?`;
+  $('plMeta').textContent = `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'} · ruch ${Math.floor(p.ply / 2) + 1}` + (p.extra ? ' · dodatkowa (nic nie czeka na powtórkę)' : '');
+  $('plMsg').textContent = 'Pozycja jest spokojna. Pomyśl o planie i zagraj ruch.';
+  $('plEx').hidden = true; $('plPlan').hidden = true;
+  $('plBox').textContent = p.seen ? `Widziana ${p.seen}×, dobrze ${p.correct}×.` : 'Nowa pozycja.';
+}
+async function onPlanMove(orig, dest) {
+  if (PL.done || PL.busy || !PL.cur) return;
+  PL.busy = true; PL.cg.set({ movable: { color: undefined } });
+  const uci = orig + dest + promoFor(PL.ch, orig, dest), seq = PL.seq;
+  $('plMsg').textContent = 'Stockfish sprawdza…';
+  const r = await api(`/api/plan/${encodeURIComponent(PL.cur.id)}/check`, { uci });
+  if (seq !== PL.seq) return;
+  if (r.result === 'invalid') { PL.busy = false; PL.cg.set({ fen: PL.ch.fen(), turnColor: colorName(PL.ch.turn()), movable: { color: colorName(PL.ch.turn()), dests: dests(PL.ch) } }); return; }
+  PL.done = true; PL.busy = false;
+  const ok = r.result === 'good', p = PL.cur, best = p.cands[0];
+  $('plMsg').innerHTML = ok ? `<b class="ok">Dobry ruch: ${esc(r.san)}</b> (${evalTxt(r.cp)}, najlepszy ${evalTxt(best.cp)}).`
+    : `<b class="bad">${esc(r.san)} jest słabszy</b>: ${evalTxt(r.cp)}, czyli ok. ${(r.loss / 100).toFixed(2)} gorzej niż najlepszy ruch.` + (r.game_move ? ' To ten sam ruch co w partii.' : '');
+  const a = await api(`/api/plan/${encodeURIComponent(p.id)}/answer`, { ok });
+  const rows = p.cands.map((c, i) => `<tr><td>${i + 1}.</td><td><b>${esc(c.san)}</b></td><td class="n">${evalTxt(c.cp)}</td></tr>`).join('');
+  $('plEx').innerHTML = `<p>Najlepsze ruchy według Stockfisha:</p><table>${rows}<tr><td></td><td>W partii: ${esc(p.played_san)}</td><td class="n">${evalTxt(p.played_cp)}</td></tr></table>
+    <p class="small">Plan silnika (główny wariant): <code>${esc(best.pv_san)}</code></p>` + (p.game && /^https:\/\//.test(p.game.link || '') ? `<a href="${esc(p.game.link)}" target="_blank" rel="noopener">Partia na chess.com</a>` : '');
+  $('plEx').hidden = false; $('plPlan').hidden = false;
+  $('plBox').textContent = ok ? `Następna powtórka: ${a.due}.` : 'Wróci jeszcze dziś.';
+  // arrows: the best move (green) and the game move if different (red)
+  PL.shapes = [{ orig: best.uci.slice(0, 2), dest: best.uci.slice(2, 4), brush: 'green' }];
+  if (p.played_uci !== best.uci) PL.shapes.push({ orig: p.played_uci.slice(0, 2), dest: p.played_uci.slice(2, 4), brush: 'red' });
+  PL.cg.set({ fen: p.fen, lastMove: undefined }); PL.cg.setAutoShapes(PL.shapes);
+}
+// play the engine's main line on the board; your moves get green arrows, the opponent's grey
+$('plPlan').onclick = async () => {
+  const p = PL.cur; if (!p) return;
+  const seq = ++PL.seq, ch = new Chess(p.fen), line = p.cands[0].pv, me = ch.turn();
+  PL.cg.set({ fen: p.fen, lastMove: undefined }); PL.cg.setAutoShapes([]);
+  for (const u of line) {
+    await new Promise(r => setTimeout(r, 900));
+    if (seq !== PL.seq) return;
+    const mover = ch.turn(), mv = ch.move(moveObj(u));
+    if (!mv) break;
+    PL.cg.set({ fen: ch.fen(), lastMove: sqs(u), check: ch.inCheck() });
+    PL.shapes = [{ orig: u.slice(0, 2), dest: u.slice(2, 4), brush: mover === me ? 'green' : 'paleGrey' }];
+    PL.cg.setAutoShapes(PL.shapes);
+  }
+};
+$('plNext').onclick = () => nextPlan();
 
 /* ---------------- threats: "Co grozi rywal?" ---------------- */
 // Step 1: show the opponent's threat by moving his piece. Step 2: play a move that deals with it.

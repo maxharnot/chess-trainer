@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS opening_cards(
   id TEXT PRIMARY KEY, color TEXT, path TEXT, san TEXT, expected_san TEXT, created TEXT,
   box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
 );
+CREATE TABLE IF NOT EXISTS plans(
+  id TEXT PRIMARY KEY, game_id TEXT, ply INTEGER, fen TEXT, played_uci TEXT, played_san TEXT, played_cp INTEGER,
+  cands TEXT, best_cp INTEGER, created TEXT,
+  box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
+);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """
@@ -67,6 +72,8 @@ def init():
     gcols = {r[1] for r in c.execute("PRAGMA table_info(games)")}
     if "threats_mined" not in gcols:  # 'Co grozi rywal?' mining progress
         c.execute("ALTER TABLE games ADD COLUMN threats_mined INTEGER DEFAULT 0"); c.commit()
+    if "plans_mined" not in gcols:  # middlegame plan tasks mining progress
+        c.execute("ALTER TABLE games ADD COLUMN plans_mined INTEGER DEFAULT 0"); c.commit()
     acols = {r[1] for r in c.execute("PRAGMA table_info(attempts)")}
     if "ms" not in acols:  # time to solve
         c.execute("ALTER TABLE attempts ADD COLUMN ms INTEGER"); c.commit()
