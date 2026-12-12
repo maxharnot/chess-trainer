@@ -18,7 +18,7 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'rywal', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
   // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
@@ -34,6 +34,7 @@ function show() {
   if (v === 'grozby' && !TT.cur) nextThreat();
   if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
+  if (v === 'rywal') rivalOpen();
   if (v === 'ustawienia') loadSettings();
 }
 window.addEventListener('hashchange', show);
@@ -739,6 +740,54 @@ async function loadStats() {
   line($('ch2'), [{ values: w.map(x => x.lw_share), color: 'var(--bad)' }], { labels, min: 0, unit: '%' });
   line($('ch3'), [{ values: w.map(x => x.bullet), color: 'var(--acc)' }, { values: w.map(x => x.blitz), color: '#3b82c4' }], { labels });
 }
+
+/* ---------------- opponent preparation ---------------- */
+const R = { user: '', color: 'w', path: [], sum: null };
+const plural = (n, one, few, many) => `${n} ${n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
+R.cg = Chessground($('rBoard'), { viewOnly: true, animation: { duration: 150 } });
+async function rivalOpen() {
+  if (R.user) return;
+  const l = await api('/api/opponent/last');
+  if (l.user) { $('rUser').value = l.user; R.user = l.user.toLowerCase(); rivalSummary(); }
+}
+$('rForm').onsubmit = async e => {
+  e.preventDefault();
+  const user = $('rUser').value.trim(); if (!user) return;
+  $('rMsg').textContent = 'Pobieram partie z chess.com…';
+  const r = await api('/api/opponent/fetch', { user });
+  if (r.error) { $('rMsg').textContent = r.error; return; }
+  $('rMsg').textContent = `Pobrano ${r.games} partii.`;
+  R.user = user.toLowerCase(); R.path = []; rivalSummary();
+};
+async function rivalSummary() {
+  const s = R.sum = await api(`/api/opponent/summary?user=${encodeURIComponent(R.user)}`);
+  if (!s.games) { $('rSum').innerHTML = '<p class="muted">Brak partii. Kliknij „Pobierz partie”.</p>'; $('rTree').hidden = true; return; }
+  const hs = s.h2h_score, pc = c => s.by_color[c].games ? `${s.by_color[c].games} partii, wynik ${s.by_color[c].score}%` : 'brak partii';
+  const likely = c => { const L = s.by_color[c].likely; if (!L.moves.length) return '<span class="muted">za mało danych</span>';
+    return `<a href="#" class="rl" data-c="${c}">` + L.moves.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}.` : '') + `<span class="${m.who === 'on' ? 'his' : 'mine'}" title="${esc(m.note)}">${esc(m.san)}</span>`).join(' ') + '</a>'; };
+  $('rSum').innerHTML = `<p><b>${esc(s.user)}</b>: ${s.games} partii (${esc(s.fetched || '')}). Białymi: ${pc('w')}. Czarnymi: ${pc('b')}.</p>
+    <p><b>Wasze partie:</b> ${s.h2h.length ? `${plural(hs.win, 'wygrana', 'wygrane', 'wygranych')}, ${plural(hs.draw, 'remis', 'remisy', 'remisów')}, ${plural(hs.loss, 'porażka', 'porażki', 'porażek')} (z twojej strony).` : 'brak wspólnych partii online w tym okresie.'}</p>
+    ${s.h2h.length ? '<table class="h2h">' + s.h2h.slice(0, 8).map(h => `<tr><td>${dateOf(h.end_time)}</td><td>${h.my_color === 'w' ? 'ty białymi' : 'ty czarnymi'}</td><td class="${h.result === 'win' ? 'better' : h.result === 'loss' ? 'worse' : ''}">${{ win: 'wygrana', draw: 'remis', loss: 'porażka' }[h.result]}</td><td class="small">${esc(h.opening)}</td></tr>`).join('') + '</table>' : ''}
+    <h3 style="margin-top:14px">Najbardziej prawdopodobna linia przeciw tobie</h3>
+    <p class="small">Gdy on gra białymi: ${likely('w')}</p><p class="small">Gdy on gra czarnymi: ${likely('b')}</p>
+    <p class="muted small">Pogrubione ruchy rywala to jego najczęstszy wybór, twoje ruchy pochodzą z twojego repertuaru (Debiuty). Kliknij linię, żeby zobaczyć pozycję.</p>`;
+  document.querySelectorAll('.rl').forEach(a => a.onclick = e => { e.preventDefault(); R.color = a.dataset.c; R.path = s.by_color[a.dataset.c].likely.moves.map(m => m.san); rivalTree(); });
+  $('rTree').hidden = false; rivalTree();
+}
+async function rivalTree() {
+  const t = await api(`/api/opponent/tree?user=${encodeURIComponent(R.user)}&color=${R.color}&path=${encodeURIComponent(R.path.join(' '))}`);
+  $('rW').classList.toggle('on', R.color === 'w'); $('rB').classList.toggle('on', R.color === 'b');
+  R.cg.set({ fen: t.fen, orientation: R.color === 'w' ? 'black' : 'white' });  // you sit on the other side
+  $('rCrumbs').innerHTML = `<a href="#" data-i="0">Start</a> ` + R.path.map((s, i) => (i % 2 === 0 ? `<span class="mn">${i / 2 + 1}.</span>` : '') + `<a href="#" data-i="${i + 1}">${esc(s)}</a>`).join(' ');
+  $('rInfo').innerHTML = `${t.games} ${gamesWord(t.games)} rywala w tej pozycji. ` + (t.his_turn ? '<b>Jego ruch</b>: tak gra.' : 'Ruch jego przeciwników: tak mu odpowiadano.');
+  $('rRows').innerHTML = t.children.map(k => `<tr class="click" data-s="${esc(k.san)}"><td><b>${esc(k.san)}</b></td><td class="n">${k.games}</td><td class="n">${k.share}%</td><td class="n">${k.score}%</td></tr>`).join('') || '<tr><td class="muted">Koniec danych w tym wariancie.</td></tr>';
+  R.cg.setAutoShapes(t.children.slice(0, 4).map(k => { const m = new Chess(t.fen).move(k.san); return { orig: m.from, dest: m.to, brush: t.his_turn ? 'red' : 'paleGrey' }; }));
+}
+$('rRows').onclick = e => { const tr = e.target.closest('tr[data-s]'); if (tr) { R.path.push(tr.dataset.s); rivalTree(); } };
+$('rCrumbs').onclick = e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); R.path = R.path.slice(0, +a.dataset.i); rivalTree(); };
+$('rBack').onclick = () => { if (R.path.length) { R.path.pop(); rivalTree(); } };
+$('rW').onclick = () => { R.color = 'w'; R.path = []; rivalTree(); };
+$('rB').onclick = () => { R.color = 'b'; R.path = []; rivalTree(); };
 
 /* ---------------- settings ---------------- */
 async function loadSettings() {

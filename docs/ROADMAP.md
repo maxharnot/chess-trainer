@@ -20,6 +20,8 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
+- Opponent preparation ("Rywal"): fetch any chess.com player's public games, head-to-head results, his opening tree per colour, and the line most likely to appear against Max's repertoire.
+
 ## Next (in priority order)
 
 ### 1. Advanced opening trainer

@@ -74,3 +74,6 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .otree td{white-space:nowrap}.otree td.n,.otree th.n{text-align:right}.otree tr.click{cursor:pointer}.otree tr.click:hover td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .wdl{display:inline-flex;width:90px;height:10px;border-radius:99px;overflow:hidden;vertical-align:middle;background:var(--bad)}.wdl i{display:block;height:100%}.wdl .w{background:var(--ok)}.wdl .d{background:#9aa39d}.wdl .l{flex:1}
 .linkish{background:none;border:0;color:var(--acc);padding:0;cursor:pointer;text-decoration:underline}
+.rl{color:var(--ink);text-decoration:none}.rl .his{font-weight:700}.rl .mine{color:var(--mute)}
+#rForm input{flex:1;min-width:0}
+.h2h td{padding:5px 6px}

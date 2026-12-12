@@ -313,6 +313,30 @@ def drill_answer():
     res.update(box=box, due=due)
     return jsonify(res)
 
+# ---------- opponent preparation ----------
+@app.post("/api/opponent/fetch")
+def opponent_fetch():
+    from . import opponent
+    n, err = opponent.fetch(request.json.get("user", ""), force=bool(request.json.get("force")))
+    if err: return jsonify(error=err), 400
+    db.set_setting("last_opponent", request.json.get("user", "").strip())
+    return jsonify(games=n)
+
+@app.get("/api/opponent/summary")
+def opponent_summary():
+    from . import opponent
+    return jsonify(opponent.summary(request.args.get("user", "")))
+
+@app.get("/api/opponent/tree")
+def opponent_tree():
+    from . import opponent
+    path = [s for s in request.args.get("path", "").split() if s]
+    return jsonify(opponent.tree(request.args.get("user", ""), "b" if request.args.get("color") == "b" else "w", path))
+
+@app.get("/api/opponent/last")
+def opponent_last():
+    return jsonify(user=db.setting("last_opponent", ""))
+
 @app.get("/api/drill/stats")
 def drill_stats():
     color = _cp()
