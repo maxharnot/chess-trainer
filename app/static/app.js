@@ -65,7 +65,7 @@ async function loadToday() {
 }
 function syncText(s, last) {
   let t = s.msg || '';
-  if (['analyse', 'lines', 'mine', 'openings', 'threats'].includes(s.state)) t = `${s.msg} (w tle)`;
+  if (['analyse', 'lines', 'mine', 'openings', 'threats', 'clock'].includes(s.state)) t = `${s.msg} (w tle)`;
   if (s.state === 'idle') t = last ? `Ostatnio: ${last.replace('T', ' ')}` : 'Jeszcze nie synchronizowano.';
   $('syncMsg').textContent = t;
 }
@@ -722,8 +722,51 @@ function renderPList() {
   document.querySelectorAll('#pTable tr.click').forEach(tr => tr.onclick = () => { P.openId = tr.dataset.id; location.hash = 'zadania'; });
 }
 $('fStatus').onchange = renderPList; $('fMotif').onchange = renderPList;
+/* clock insights */
+let CL = null, clSpeed = null;
+const SPEED_PL = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
+async function loadClock() {
+  CL = await api('/api/clock');
+  const sp = CL.speeds;
+  if (!sp.length) {
+    $('clIntro').textContent = CL.pending ? `Analiza zegara trwa w tle (zostało ${CL.pending} partii). Wróć tu za chwilę.` : 'Brak partii z zapisanym zegarem.';
+    $('clSpeed').innerHTML = $('clKpis').innerHTML = $('clBuckets').innerHTML = $('clMoments').innerHTML = ''; return;
+  }
+  if (!sp.find(s => s.speed === clSpeed)) clSpeed = sp.reduce((a, b) => b.games > a.games ? b : a).speed;
+  $('clSpeed').innerHTML = sp.map(s => `<button data-s="${s.speed}" class="${s.speed === clSpeed ? 'on' : ''}">${SPEED_PL[s.speed]}</button>`).join('');
+  $('clSpeed').querySelectorAll('button').forEach(b => b.onclick = () => { clSpeed = b.dataset.s; loadClockRender(); });
+  loadClockRender();
+}
+function loadClockRender() {
+  const s = CL.speeds.find(x => x.speed === clSpeed), L = CL.limits;
+  $('clSpeed').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === clSpeed));
+  $('clIntro').textContent = `${s.games} partii z zegarem.` + (CL.pending ? ` Jeszcze ${CL.pending} w analizie.` : '') +
+    ` Krytyczna pozycja: najlepszy ruch daje o ≥${L.critical} pkt proc. więcej niż drugi. Prosta: kilka ruchów jest prawie równie dobrych.`;
+  const pc = v => v == null ? '–' : `${Math.round(v)}%`;
+  const fastTxt = s.crit_fast_n + s.crit_slow_n ? `Błąd w ${pc(s.crit_fast_err)} szybkich ruchów, a gdy pomyślałeś dłużej, w ${pc(s.crit_slow_err)}.` : 'Za mało danych.';
+  $('clKpis').innerHTML = `
+    <div class="card"><h3>Szybko w krytycznej pozycji</h3><p class="num">${pc(s.crit_fast_share)}</p><p class="muted small">ruchów w pozycjach z jednym dobrym ruchem zagranych bez namysłu, mimo że miałeś ≥15 s. ${fastTxt}</p></div>
+    <div class="card"><h3>Długi namysł w prostej pozycji</h3><p class="num">${s.long_per10}</p><p class="muted small">razy na 10 partii · średnio ${s.long_sec_per_game} s na partię spalone tam, gdzie wiele ruchów było dobrych</p></div>
+    <div class="card"><h3>Przegrane na czas z wygranej</h3><p class="num">${s.lost_time_winning}/${s.losses_time}</p><p class="muted small">przegranych na czas, w których miałeś ≥80% szans` + (s.lw_clock != null ? `. Gdy zdobyłeś przewagę, miałeś zwykle ${s.lw_clock} s, a rywal ${s.lw_opp_clock} s` : '') + `.</p></div>
+    <div class="card"><h3>Wymiany figur przy przewadze</h3><p class="num">${s.trades_won ?? '–'} / ${s.trades_lost ?? '–'}</p><p class="muted small">średnio w 10 ruchach po zdobyciu przewagi: partie wygrane (${s.n_won}) / niewygrane (${s.n_lost}). Gdy wygrywasz, wymieniaj figury: mniej materiału to mniej okazji do błędu przy braku czasu.</p></div>`;
+  $('clBuckets').innerHTML = '<tr><th>Czas na zegarze</th><th class="n">ruchy</th><th class="n">blundery</th><th class="n">odsetek</th></tr>' +
+    s.buckets.map(b => `<tr><td>${b.label}</td><td class="n">${b.moves}</td><td class="n">${b.blunders}</td><td class="n">${b.rate == null ? '–' : b.rate.toFixed(1) + '%'}</td></tr>`).join('');
+  const ms = CL.moments.filter(m => tcSpeed(m.tc) === clSpeed);
+  $('clMoments').innerHTML = ms.length ? '<tr><th>Partia</th><th>Ruch</th><th>Co się stało</th><th class="n">namysł</th><th class="n">zegar</th></tr>' + ms.map((m, i) =>
+    `<tr class="click" data-i="${CL.moments.indexOf(m)}"><td>${dateOf(m.end_time)} · ${esc(m.opp_name || '')}</td><td>${m.move_no}. ${esc(m.played_san)}</td><td>${m.kind === 'fast'
+      ? `<span class="pill" style="background:var(--bad)">za szybko</span> jedyny dobry ruch: ${esc(m.best_san || '?')}, spadek o ${Math.round(m.drop)} pkt proc.`
+      : `<span class="pill" style="background:#e8a317">za długo</span> prosta pozycja, wiele ruchów było dobrych`}</td><td class="n">${m.spent.toFixed(1)} s</td><td class="n">${m.left} s</td></tr>`).join('')
+    : '<tr><td class="muted">Brak takich momentów w tym tempie.</td></tr>';
+  document.querySelectorAll('#clMoments tr.click').forEach(tr => tr.onclick = () => {
+    const m = CL.moments[+tr.dataset.i];
+    startGame({ fen: m.fen, free: true, title: `Ruch ${m.move_no} z partii z ${m.opp_name || 'rywalem'}`,
+      meta: (m.kind === 'fast' ? `W partii zagrałeś ${m.played_san} w ${m.spent.toFixed(1)} s. Tym razem pomyśl: tu jest tylko jeden dobry ruch.` : `W partii myślałeś tu ${m.spent.toFixed(1)} s. Spróbuj zagrać szybciej: kilka ruchów jest prawie równie dobrych.`) + ' Wynik się nie zapisuje.' });
+    location.hash = 'dogrywka';
+  });
+}
+const tcSpeed = tc => { const [b, i] = String(tc || '').split('+').map(Number); const t = (b || 0) + 40 * (i || 0); return t < 180 ? 'bullet' : t < 600 ? 'blitz' : 'rapid'; };
 async function loadStats() {
-  loadTracker();
+  loadTracker(); loadClock();
   const s = await api('/api/stats'); const w = s.weeks;
   const labels = w.map(x => x.week.slice(5));
   const last4 = w.slice(-4), prev4 = w.slice(-8, -4);
