@@ -19,7 +19,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats,due}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -41,7 +41,7 @@ app/static/      index.html, app.js (chessground + chess.js, vendored), style.cs
 - Win% formula: lichess `50 + 50*(2/(1+exp(-0.00368208*cp))-1)`, cp clamped to ±1000.
 - SRS: Leitner boxes, intervals 1/3/7/14/30/60 days. Clean solve → box+1; any mistake/hint → box 0, due today.
 - Mastery: new (unseen) → learning → solid (box ≥3) → mastered (box ≥5).
-- Daily goal: puzzles max(5, min/2), threats max(3, min/4) (only from the `threats_since` day on, so older streaks stay valid), 1 conversion if ≥15 min.
+- Daily goal: puzzles max(5, min/2), threats max(3, min/4) (only from the `threats_since` day on, so older streaks stay valid), openings 5 (3 below 20 min) first tries in the drill or tutorial lines (from `openings_since`), 1 conversion if ≥15 min.
 - Threat tasks: step 1 = move the opponent's piece to show the threat, step 2 = own answer. Clean = no wrong try and no "Pokaż". Mined after puzzles in the background sync (`games.threats_mined`), ~1 s per game.
 - Conversion success: mate, or eval ≥ +8 for 3 consecutive user moves; failure: eval < +1.5, draw or flag.
 

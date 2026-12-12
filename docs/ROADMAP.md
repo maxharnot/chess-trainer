@@ -25,7 +25,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 ### 1. Advanced opening trainer
 - ~~Build a repertoire tree from Max's own games (per colour), with results and Stockfish eval at every branch.~~ Done ("Debiuty" tab).
 - ~~What opponents at his level actually play: Lichess opening explorer API (`explorer.lichess.ovh/lichess`, filter ratings 1200–1600, speeds bullet/blitz). chess.com has no explorer API.~~ Done; the explorer needs a Lichess token since 2025.
-- ~~Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).~~ Done. Follow-ups: count drill moves in the daily plan, a "due only" drill that starts at due positions.
+- ~~Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).~~ Done. Daily plan step (3 or 5 first tries, drill and tutorial lines count) and a "due only" drill ("Powtórz zaległe") are done too.
 - Deviation detection: after each synced game, show where he left his repertoire and what it cost (eval drop).
 - Gap finder: lines with the largest point loss (known: Budapest after 3.d5 and 3.dxe5 Ng4 4.Bf4 – main line 4…Nc6 5.Nf3 Bb4+ 6.Nbd2 Qe7), each candidate repair verified by Stockfish.
 - Opening explanations must come from engine + statistics, not an LLM.
