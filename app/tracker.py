@@ -111,7 +111,7 @@ def threat_summary():
 
 def summary():
     backfill_motifs()
-    ps = db.rows("SELECT id, kind, motif, box, seen, correct, last_ts, game_id, fen FROM puzzles")
+    ps = db.rows("SELECT id, kind, motif, box, seen, correct, last_ts, game_id, fen, limit_s FROM puzzles")
     for p in ps: p["status"] = status(p)
     by_motif = collections.defaultdict(lambda: collections.Counter())
     for p in ps: by_motif[p["motif"]][p["status"]] += 1
@@ -124,7 +124,7 @@ def summary():
     times = db.one("SELECT AVG(ms) a FROM attempts WHERE kind='puzzle' AND ok=1 AND ms IS NOT NULL AND day>=?", ((datetime.date.today() - datetime.timedelta(days=7)).isoformat(),))
     times0 = db.one("SELECT AVG(ms) a FROM attempts WHERE kind='puzzle' AND ok=1 AND ms IS NOT NULL AND day<?", ((datetime.date.today() - datetime.timedelta(days=7)).isoformat(),))
     return {"totals": {s: totals[s] for s in STATUS_ORDER}, "status_pl": STATUS_PL, "motifs": motifs,
-            "puzzles": [{k: p[k] for k in ("id", "kind", "motif", "status", "seen", "correct", "last_ts", "fen")} for p in ps],
+            "puzzles": [{k: p[k] for k in ("id", "kind", "motif", "status", "seen", "correct", "last_ts", "fen", "limit_s")} for p in ps],
             "calendar": cal, "conversions": convs,
             "avg_ms_7d": times["a"], "avg_ms_before": times0["a"], "games": games_before_after(),
             "threats": threat_summary()}

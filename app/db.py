@@ -70,6 +70,10 @@ def init():
     if "clock_mined" not in gcols:  # clock insights: per own move time spent + criticality
         c.execute("ALTER TABLE games ADD COLUMN clock_mined INTEGER DEFAULT 0")
         c.execute("ALTER TABLE games ADD COLUMN clock_info TEXT"); c.commit()
+    if "clock_puzzles" not in gcols:  # timed puzzles mined from "too fast in a critical position" moments
+        c.execute("ALTER TABLE games ADD COLUMN clock_puzzles INTEGER DEFAULT 0"); c.commit()
+    if "limit_s" not in cols:  # time limit in seconds for timed puzzles (NULL = untimed)
+        c.execute("ALTER TABLE puzzles ADD COLUMN limit_s INTEGER"); c.commit()
     acols = {r[1] for r in c.execute("PRAGMA table_info(attempts)")}
     if "ms" not in acols:  # time to solve
         c.execute("ALTER TABLE attempts ADD COLUMN ms INTEGER"); c.commit()

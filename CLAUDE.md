@@ -36,7 +36,8 @@ app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
 app/clock.py     clock insights: per own move time spent, clock left and criticality (multipv=2 gap at 20k nodes,
                  mined last in the background sync, `games.clock_info`); blunder rate by clock, fast moves in critical
-                 positions, long thinks in simple ones, lost-on-time-from-winning, piece trades while winning
+                 positions, long thinks in simple ones, lost-on-time-from-winning, piece trades while winning;
+                 mine_puzzles() turns fast moves in critical positions into timed puzzles (`puzzles.limit_s`)
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
 app/db.py        schema + additive migrations, settings table
 app/static/      index.html, app.js (chessground + chess.js, vendored), style.css
