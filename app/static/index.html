@@ -58,7 +58,8 @@
   <div class="play">
     <div class="boardwrap"><div id="pBoard" class="cg-wrap"></div></div>
     <aside class="panel">
-      <div class="row between"><span class="tag" id="pTag"></span><select id="pKind"><option value="">Wszystkie</option><option value="blunder">Nie podstaw</option><option value="punish">Ukarz błąd rywala</option></select></div>
+      <div class="row between"><span class="tag" id="pTag"></span><select id="pKind"><option value="">Wszystkie</option><option value="blunder">Nie podstaw</option><option value="punish">Ukarz błąd rywala</option><option value="timed">Na czas</option></select></div>
+      <div class="clock" id="pClock" hidden></div>
       <h2 id="pTurn"></h2>
       <p class="muted" id="pMeta"></p>
       <div class="msg" id="pMsg"></div>
@@ -192,6 +193,7 @@
   <div class="charts">
     <div class="chart"><h3>Blundery a czas na zegarze</h3><p class="muted small">Odsetek ruchów, po których szanse spadły o ≥30 punktów procentowych, według czasu, jaki miałeś przy podejmowaniu decyzji.</p><table class="ba" id="clBuckets"></table></div>
   </div>
+  <p class="row wrap" id="clTimedRow" hidden><button class="primary" id="clTimed">Trenuj zadania na czas</button><span class="muted small" id="clTimedInfo"></span></p>
   <h3 style="margin-top:20px">Momenty do przejrzenia</h3>
   <p class="muted small">Kliknij wiersz, żeby zagrać tę pozycję z silnikiem.</p>
   <div class="panel plist"><table id="clMoments"></table></div>

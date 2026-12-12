@@ -295,18 +295,31 @@ async function nextPuzzle(forceId) {
   if (!p) { $('pTurn').textContent = 'Brak zadań'; return; }
   p.line = p.line && p.line.length ? p.line : [p.best_uci];
   P.t0 = Date.now();
+  clearInterval(P.timer); $('pClock').hidden = !p.limit_s; $('pClock').classList.remove('low');
+  if (p.limit_s) { P.timer = setInterval(puzzleTick, 100); }
   P.cur = p; P.ch = new Chess(p.fen); P.tries = 0; P.done = false; P.idx = 0; P.live = false; P.expected = p.line[0]; P.busy = false;
   const side = P.ch.turn();
   P.cg.set({ fen: p.fen, orientation: colorName(side), turnColor: colorName(side), lastMove: undefined, check: P.ch.inCheck(),
     movable: { color: colorName(side), dests: dests(P.ch), events: { after: onPuzzleMove } }, highlight: { custom: new Map() } });
   P.cg.setAutoShapes([]);
-  $('pTag').textContent = p.kind === 'punish' ? 'Ukarz błąd rywala' : 'Nie podstaw';
+  $('pTag').textContent = (p.kind === 'punish' ? 'Ukarz błąd rywala' : 'Nie podstaw') + (p.limit_s ? ` · na czas (${p.limit_s} s)` : '');
   $('pTurn').textContent = (side === 'w' ? 'Białe' : 'Czarne') + ' grają';
   const g = p.game || {};
   $('pMeta').textContent = `${tcName(g.tc)} · ${dateOf(g.end_time)} · vs ${g.opp_name || '?'} (${g.opp_rating || '?'})` + (p.extra ? ' · dodatkowe (nic nie czeka na powtórkę)' : '');
   $('pMsg').textContent = 'Znajdź najlepszy ruch.';  // never reveal how long the combination is
   $('pEx').hidden = true; $('pPlay').hidden = true;
   $('pBox').textContent = p.seen ? `Widziane ${p.seen}×, poprawnie ${p.correct}×.` : 'Nowe zadanie.';
+}
+// timed puzzles: running out of time counts as a mistake, but the puzzle can still be finished
+function puzzleTick() {
+  if (!P.cur || !P.cur.limit_s || P.done) { clearInterval(P.timer); return; }
+  const left = Math.max(0, P.cur.limit_s - (Date.now() - P.t0) / 1000);
+  $('pClock').textContent = left >= 10 ? `0:${String(Math.ceil(left)).padStart(2, '0')}` : `0:0${left.toFixed(1)}`;
+  $('pClock').classList.toggle('low', left < 3);
+  if (left <= 0) {
+    clearInterval(P.timer); P.tries = Math.max(P.tries, 1);
+    $('pMsg').innerHTML = '<b class="bad">Czas minął.</b> Dokończ zadanie, ale wróci do powtórki.';
+  }
 }
 function applyMove(uci) {
   const mv = P.ch.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || 'q' });
@@ -358,7 +371,7 @@ async function onPuzzleMove(orig, dest) {
   }, 500);
 }
 async function finishPuzzle(ok) {
-  P.done = true; P.busy = false;
+  P.done = true; P.busy = false; clearInterval(P.timer);
   P.cg.set({ movable: { color: undefined } });
   const r = await api(`/api/puzzle/${encodeURIComponent(P.cur.id)}/answer`, { ok, ms: Date.now() - P.t0 });
   const ex = $('pEx'); ex.innerHTML = '';
@@ -718,7 +731,7 @@ function renderPList() {
   const list = TR.puzzles.filter(p => (!fs || p.status === fs) && (!fm || p.motif === fm))
     .sort((a, b) => ORDER.indexOf(b.status) - ORDER.indexOf(a.status) || (b.last_ts || '').localeCompare(a.last_ts || ''));
   $('pTable').innerHTML = '<tr><th>Motyw</th><th>Rodzaj</th><th>Status</th><th class="n">próby</th><th class="n">dobrze</th><th>Ostatnio</th></tr>' + list.slice(0, 400).map(p =>
-    `<tr class="click" data-id="${esc(p.id)}"><td>${esc(p.motif)}</td><td>${p.kind === 'punish' ? 'ukarz błąd' : 'nie podstaw'}</td><td><span class="pill" style="background:${STC[p.status]}">${SPL[p.status]}</span></td><td class="n">${p.seen}</td><td class="n">${p.correct}</td><td>${p.last_ts ? esc(p.last_ts.slice(0, 10)) : '–'}</td></tr>`).join('');
+    `<tr class="click" data-id="${esc(p.id)}"><td>${esc(p.motif)}</td><td>${p.kind === 'punish' ? 'ukarz błąd' : 'nie podstaw'}${p.limit_s ? ' · na czas' : ''}</td><td><span class="pill" style="background:${STC[p.status]}">${SPL[p.status]}</span></td><td class="n">${p.seen}</td><td class="n">${p.correct}</td><td>${p.last_ts ? esc(p.last_ts.slice(0, 10)) : '–'}</td></tr>`).join('');
   document.querySelectorAll('#pTable tr.click').forEach(tr => tr.onclick = () => { P.openId = tr.dataset.id; location.hash = 'zadania'; });
 }
 $('fStatus').onchange = renderPList; $('fMotif').onchange = renderPList;
@@ -732,6 +745,8 @@ async function loadClock() {
     $('clIntro').textContent = CL.pending ? `Analiza zegara trwa w tle (zostało ${CL.pending} partii). Wróć tu za chwilę.` : 'Brak partii z zapisanym zegarem.';
     $('clSpeed').innerHTML = $('clKpis').innerHTML = $('clBuckets').innerHTML = $('clMoments').innerHTML = ''; return;
   }
+  const t = CL.timed || {}; $('clTimedRow').hidden = !t.n;
+  $('clTimedInfo').textContent = t.n ? `${t.n} pozycji, w których w partii zagrałeś za szybko · ${t.due || 0} do powtórki dziś` : '';
   if (!sp.find(s => s.speed === clSpeed)) clSpeed = sp.reduce((a, b) => b.games > a.games ? b : a).speed;
   $('clSpeed').innerHTML = sp.map(s => `<button data-s="${s.speed}" class="${s.speed === clSpeed ? 'on' : ''}">${SPEED_PL[s.speed]}</button>`).join('');
   $('clSpeed').querySelectorAll('button').forEach(b => b.onclick = () => { clSpeed = b.dataset.s; loadClockRender(); });
@@ -765,6 +780,7 @@ function loadClockRender() {
   });
 }
 const tcSpeed = tc => { const [b, i] = String(tc || '').split('+').map(Number); const t = (b || 0) + 40 * (i || 0); return t < 180 ? 'bullet' : t < 600 ? 'blitz' : 'rapid'; };
+$('clTimed').onclick = () => { $('pKind').value = 'timed'; P.cur = null; location.hash = 'zadania'; };
 async function loadStats() {
   loadTracker(); loadClock();
   const s = await api('/api/stats'); const w = s.weeks;
