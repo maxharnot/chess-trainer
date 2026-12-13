@@ -107,14 +107,31 @@
         <select id="oSpeed" aria-label="Tempo"><option value="">Wszystkie tempa</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
       </div>
       <div class="crumbs" id="oCrumbs"></div>
-      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button></div>
+      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button><button id="oWeak">Słabe punkty</button></div>
       <p class="muted small" id="oDue"></p>
       <p class="osum" id="oSum"></p>
       <div class="msg small" id="oMsg"></div>
       <table class="otree"><thead><tr><th>Ruch</th><th class="n">Partie</th><th class="n" title="Lichess 1200–1600, bullet i blitz: jak często grany">Lichess</th><th>Wynik</th><th class="n">Ocena</th><th></th></tr></thead><tbody id="oRows"></tbody></table>
       <p><button id="oRare" class="linkish" hidden></button></p>
       <div id="oLi" class="small"></div>
+      <details id="oGames"><summary>Twoje partie z tej pozycji <span id="oGamesN"></span></summary><div id="oGamesList"></div></details>
       <p class="muted small">Drzewo z Twoich partii (pierwsze 12 ruchów). Wynik = Twoje punkty w procentach. Ocena Stockfisha jest zawsze z Twojej strony: plus = lepiej dla Ciebie. Kliknij ruch w tabeli albo zagraj go na planszy.</p>
+      </div>
+      <div id="wPanel" hidden>
+        <div class="row between wrap">
+          <h2 id="wTitle">Słabe punkty</h2>
+          <div class="seg" role="group" aria-label="Kolor"><button id="wW">Białymi</button><button id="wB">Czarnymi</button></div>
+        </div>
+        <button id="wBack">← Drzewo</button>
+        <h3>Twoje ruchy do poprawy</h3>
+        <p class="muted small">Ruchy, które grasz co najmniej 3 razy, a Stockfish ocenia je o pół pionka lub więcej gorzej niż najlepszy. Jeśli grasz tak świadomie (np. gambit), kliknij „Zostaję przy…”.</p>
+        <div id="wRepairs"></div><p class="small" id="wKept"></p>
+        <h3>Popularne ruchy rywali, na które nie masz teorii</h3>
+        <p class="muted small">Pozycje z co najmniej 4 Twoich partii, w których na Lichess (1200–1600) co najmniej 10% rywali gra ruch, którego prawie nie spotkałeś. Trening podpowie odpowiedź Stockfisha.</p>
+        <div id="wCover"></div>
+        <h3>Dobra pozycja, słaby wynik</h3>
+        <p class="muted small">Linie, w których po debiucie stoisz co najmniej równo, a zdobywasz 40% punktów lub mniej. Tu punkty uciekają w grze środkowej: przejrzyj partie.</p>
+        <div id="wResults"></div>
       </div>
       <div id="dPanel" hidden>
         <span class="tag">Trening debiutu</span>

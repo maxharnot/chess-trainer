@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS opening_cards(
   id TEXT PRIMARY KEY, color TEXT, path TEXT, san TEXT, expected_san TEXT, created TEXT,
   box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
 );
+CREATE TABLE IF NOT EXISTS engine_best(key TEXT PRIMARY KEY, uci TEXT, san TEXT, cp INTEGER, nodes INTEGER);
+CREATE TABLE IF NOT EXISTS repertoire_choice(color TEXT, path TEXT, uci TEXT, san TEXT, PRIMARY KEY(color, path));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """
