@@ -94,7 +94,7 @@ def likely_line(user, color, max_plies=16):
             if not t["children"] or t["children"][0]["games"] < 2: break
             san = t["children"][0]["san"]; note = f'{t["children"][0]["share"]}% z {sum(k["games"] for k in t["children"])}'
         else:
-            rep = drill.repertoire(me_color, " ".join(path))
+            rep = drill.repertoire(me_color, " ".join(path), engine=False)  # statistics only: no Stockfish "new theory" here
             if not rep: break
             san = rep["expected_san"]; note = "twój repertuar"
         mv = b.parse_san(san)
