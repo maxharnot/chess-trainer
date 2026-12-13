@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS plans(
   cands TEXT, best_cp INTEGER, created TEXT,
   box INTEGER DEFAULT 0, due TEXT, seen INTEGER DEFAULT 0, correct INTEGER DEFAULT 0, last_ts TEXT
 );
+CREATE TABLE IF NOT EXISTS engine_best(key TEXT PRIMARY KEY, uci TEXT, san TEXT, cp INTEGER, nodes INTEGER);
+CREATE TABLE IF NOT EXISTS repertoire_choice(color TEXT, path TEXT, uci TEXT, san TEXT, PRIMARY KEY(color, path));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """
@@ -74,6 +76,9 @@ def init():
         c.execute("ALTER TABLE games ADD COLUMN threats_mined INTEGER DEFAULT 0"); c.commit()
     if "plans_mined" not in gcols:  # middlegame plan tasks mining progress
         c.execute("ALTER TABLE games ADD COLUMN plans_mined INTEGER DEFAULT 0"); c.commit()
+    if "clock_mined" not in gcols:  # clock insights: per own move time spent + criticality
+        c.execute("ALTER TABLE games ADD COLUMN clock_mined INTEGER DEFAULT 0")
+        c.execute("ALTER TABLE games ADD COLUMN clock_info TEXT"); c.commit()
     acols = {r[1] for r in c.execute("PRAGMA table_info(attempts)")}
     if "ms" not in acols:  # time to solve
         c.execute("ALTER TABLE attempts ADD COLUMN ms INTEGER"); c.commit()

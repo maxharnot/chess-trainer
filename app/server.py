@@ -2,7 +2,7 @@
 import json, datetime, os, threading, webbrowser
 import chess, chess.engine
 from flask import Flask, jsonify, request, send_from_directory
-from . import db, sync, openings, explorer, drill
+from . import db, sync, openings, explorer, drill, gaps
 from .engine import play_engine, score_cp
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -18,15 +18,23 @@ def goals(day=None):
     # threats count towards the plan only from the day the first ones were mined, so past streaks stay intact
     since = db.setting("threats_since")
     threats = max(3, mins // 4) if since and (day or db.today()) >= since else 0
-    return {"minutes": mins, "puzzles": max(5, mins // 2), "conversions": 1 if mins >= 15 else 0, "threats": threats}
+    # opening practice joins the plan from the day this version first ran, for the same reason
+    osince = db.setting("openings_since")
+    if not osince:
+        osince = db.today(); db.set_setting("openings_since", osince)
+    openings = (5 if mins >= 20 else 3) if (day or db.today()) >= osince else 0
+    return {"minutes": mins, "puzzles": max(5, mins // 2), "conversions": 1 if mins >= 15 else 0, "threats": threats,
+            "openings": openings}
 
 def day_done(day):
-    r = db.one("SELECT SUM(kind='puzzle') p, SUM(kind='conversion') c, SUM(kind='threat') t FROM attempts WHERE day=?", (day,))
-    return (r["p"] or 0), (r["c"] or 0), (r["t"] or 0)
+    """(puzzles, conversions, threats, openings) done on `day`; openings = first tries in the drill + tutorial lines."""
+    r = db.one("""SELECT SUM(kind='puzzle') p, SUM(kind='conversion') c, SUM(kind='threat') t,
+                         SUM(kind IN ('opening','lesson')) o FROM attempts WHERE day=?""", (day,))
+    return (r["p"] or 0), (r["c"] or 0), (r["t"] or 0), (r["o"] or 0)
 
 def goal_met(day):
-    g = goals(day); p, c, t = day_done(day)
-    return p >= g["puzzles"] and c >= g["conversions"] and t >= g["threats"]
+    g = goals(day); p, c, t, o = day_done(day)
+    return p >= g["puzzles"] and c >= g["conversions"] and t >= g["threats"] and o >= g["openings"]
 
 def streak():
     d = datetime.date.today(); n = 0
@@ -41,10 +49,11 @@ def index():
 
 @app.get("/api/today")
 def today():
-    g = goals(); p, c, t = day_done(db.today())
+    g = goals(); p, c, t, o = day_done(db.today())
     due_p = db.one("SELECT COUNT(*) n FROM puzzles WHERE due<=?", (db.today(),))["n"]
     due_c = db.one("SELECT COUNT(*) n FROM conversions WHERE due<=?", (db.today(),))["n"]
     due_t = db.one("SELECT COUNT(*) n FROM threats WHERE due<=?", (db.today(),))["n"]
+    due_o = db.one("SELECT COUNT(*) n FROM opening_cards WHERE due<=?", (db.today(),))["n"]
     week = []
     for i in range(6, -1, -1):
         d = (datetime.date.today() - datetime.timedelta(days=i)).isoformat()
@@ -52,7 +61,8 @@ def today():
     best = int(db.setting("best_streak", "0")); s = streak()
     if s > best: db.set_setting("best_streak", s); best = s
     tot = db.one("SELECT COUNT(*) n, SUM(box>=3) learned FROM puzzles")
-    return jsonify(goal=g, done={"puzzles": p, "conversions": c, "threats": t}, due={"puzzles": due_p, "conversions": due_c, "threats": due_t},
+    return jsonify(goal=g, done={"puzzles": p, "conversions": c, "threats": t, "openings": o},
+                   due={"puzzles": due_p, "conversions": due_c, "threats": due_t, "openings": due_o},
                    streak=s, best_streak=best, week=week, puzzles_total=tot["n"], puzzles_learned=tot["learned"] or 0,
                    sync=sync.STATUS, last_sync=db.setting("last_sync"), username=db.setting("username"))
 
@@ -104,6 +114,11 @@ def puzzle_history(pid):
 def tracker_api():
     from . import tracker
     return jsonify(tracker.summary())
+
+@app.get("/api/clock")
+def clock_api():
+    from . import clock
+    return jsonify(clock.summary())
 
 @app.post("/api/puzzle/check")
 def puzzle_check():
@@ -316,7 +331,25 @@ def drill_opp():
 @app.get("/api/drill/rep")
 def drill_rep():
     rep = drill.repertoire(_cp(), " ".join(request.args.get("path", "").split()))
-    return jsonify(rep=rep is not None)
+    return jsonify(rep=rep is not None, source=rep and rep["source"])
+
+@app.post("/api/openings/choice")
+def opening_choice():
+    j = request.json
+    try:
+        san = drill.set_choice(_cp(), " ".join(j.get("path", "").split()), j.get("uci"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(san=san)
+
+@app.get("/api/openings/weak")
+def opening_weak():
+    return jsonify(gaps.weak_spots(_cp()))
+
+@app.get("/api/openings/games")
+def opening_games():
+    sp = request.args.get("speed", "")
+    return jsonify(openings.games_at(_cp(), " ".join(request.args.get("path", "").split()), sp if sp in ("bullet", "blitz", "rapid") else ""))
 
 @app.post("/api/drill/answer")
 def drill_answer():
@@ -343,6 +376,53 @@ def drill_answer():
              (cid, now(), db.today(), int(ok), json.dumps({"played": res.get("san"), "result": res["result"]})))
     res.update(box=box, due=due)
     return jsonify(res)
+
+@app.get("/api/drill/due")
+def drill_due():
+    """Next opening card due for review (any colour), skipping the one just played."""
+    c = db.one("""SELECT id, color, path, san FROM opening_cards WHERE due<=? AND id!=?
+                  ORDER BY box ASC, COALESCE(last_ts,'') ASC LIMIT 1""", (db.today(), request.args.get("skip", "")))
+    n = db.one("SELECT COUNT(*) n FROM opening_cards WHERE due<=?", (db.today(),))["n"]
+    return jsonify(card=c, due=n)
+
+# ---------- repertoire deviations and gaps ----------
+@app.get("/api/repertoire/deviations")
+def rep_deviations():
+    from . import repertoire
+    return jsonify(repertoire.deviations(request.args.get("color"), int(request.args.get("limit", 30))))
+
+@app.get("/api/repertoire/gaps")
+def rep_gaps():
+    from . import repertoire
+    return jsonify(repertoire.gaps("b" if request.args.get("color") == "b" else "w"))
+
+# ---------- opening tutorial ----------
+@app.get("/api/lessons")
+def lessons_list():
+    from . import lessons
+    return jsonify(lessons.overview())
+
+@app.post("/api/lessons/<lid>/check")
+def lessons_check(lid):
+    from . import lessons
+    j = request.json
+    return jsonify(lessons.check(lid, int(j.get("ply", 0)), j.get("uci", "")))
+
+@app.post("/api/lessons/<lid>/result")
+def lessons_result(lid):
+    from . import lessons
+    return jsonify(lessons.result(lid, bool(request.json.get("ok")), INTERVALS, add_days, now))
+
+# ---------- endgame trainer ----------
+@app.get("/api/endgames")
+def endgames_list():
+    from . import endgames
+    return jsonify(endgames.overview())
+
+@app.post("/api/endgames/<eid>/result")
+def endgames_result(eid):
+    from . import endgames
+    return jsonify(endgames.result(eid, bool(request.json.get("won")), INTERVALS, add_days, now))
 
 @app.get("/api/drill/stats")
 def drill_stats():
