@@ -66,6 +66,53 @@ def mine_game(row):
     db.exec_("UPDATE games SET clock_info=?, clock_mined=1 WHERE id=?", (json.dumps(out), row["id"]))
 
 
+# ---------- timed puzzles ----------
+MAX_TIMED_PER_GAME = 2
+
+def time_limit(base):
+    """Seconds for a timed puzzle: enough for a real check, short enough to feel the clock (2+1: 10 s, 3+2: 15 s)."""
+    return 10 if base < 180 else 15
+
+
+def mine_puzzles(row, verify_nodes=800000):
+    """Turn "too fast in a critical position" moments into timed puzzles. A moment that already is a puzzle
+    (same game and ply) just gets the time limit; a new one is verified like sync.mine_game does."""
+    from .sync import extend_line
+    from .explain import explain
+    base, _ = _tc(row["tc"])
+    info = json.loads(row["clock_info"]) if row["clock_info"] else []
+    cands = [e for e in info if e[4] is not None and e[4] >= CRITICAL and e[2] >= 15 and e[1] < fast_limit(base) and e[5] >= ERROR]
+    made = 0
+    if cands:
+        eng = bg_engine(); moves = json.loads(row["moves"]); limit = time_limit(base)
+        for k, spent, left, opp, gap, drop in cands:
+            if made >= MAX_TIMED_PER_GAME: break
+            pid = f"{row['id']}-{k}"
+            note = f"W partii zagrałeś ten ruch w {spent:.1f} s, mając {round(left)} s na zegarze. Tu był tylko jeden dobry ruch."
+            p = db.one("SELECT id, ex FROM puzzles WHERE id=?", (pid,))
+            if p:
+                ex = json.loads(p["ex"] or "[]")
+                if note not in ex: ex.append(note)
+                db.exec_("UPDATE puzzles SET limit_s=?, ex=? WHERE id=?", (limit, json.dumps(ex, ensure_ascii=False), pid)); made += 1
+                continue
+            b = _board_at(moves, k); fen = b.fen(); played = moves[k]
+            prev_san = _board_at(moves, k - 1).san(chess.Move.from_uci(moves[k - 1])) if k else None
+            infos = eng.analyse(b, chess.engine.Limit(nodes=verify_nodes), multipv=2)
+            if len(infos) < 2 or "pv" not in infos[0]: continue
+            s1 = score_cp(infos[0]["score"].pov(b.turn))[0]; s2 = score_cp(infos[1]["score"].pov(b.turn))[0]
+            bm = infos[0]["pv"][0]
+            if bm.uci() == played or s1 < -50 or wp(s1) - wp(s2) < CRITICAL: continue  # deeper search disagrees
+            ex, pv = explain(eng, fen, bm.uci(), played, "blunder", prev_san)
+            ex.append(note)
+            db.exec_("""INSERT INTO puzzles(id,game_id,ply,fen,best_uci,best_san,played_san,pv,kind,ex,created,box,due,line,limit_s)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)""",
+                     (pid, row["id"], k, fen, bm.uci(), b.san(bm), b.san(chess.Move.from_uci(played)), pv, "blunder",
+                      json.dumps(ex, ensure_ascii=False), db.today(), db.today(), json.dumps(extend_line(fen, bm.uci())), limit))
+            made += 1
+    db.exec_("UPDATE games SET clock_puzzles=1 WHERE id=?", (row["id"],))
+    return made
+
+
 # ---------- simplification while winning (stored evals only) ----------
 def _trades_when_winning(moves, W, me):
     """Piece trades (capture of a non-pawn answered by a recapture on the same square) in the 20 plies

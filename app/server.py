@@ -69,12 +69,14 @@ def puzzle_out(p):
 def puzzle_next():
     kind = request.args.get("kind")
     skip = request.args.get("skip", "")
-    q = "SELECT * FROM puzzles WHERE due<=? AND id!=?" + (" AND kind=?" if kind else "") + " ORDER BY box ASC, COALESCE(last_ts,'') ASC, RANDOM() LIMIT 1"
-    args = [db.today(), skip] + ([kind] if kind else [])
-    p = db.one(q, args)
+    if kind == "timed": flt, fa = " AND limit_s IS NOT NULL", []
+    elif kind: flt, fa = " AND kind=?", [kind]
+    else: flt, fa = "", []
+    q = "SELECT * FROM puzzles WHERE due<=? AND id!=?" + flt + " ORDER BY box ASC, COALESCE(last_ts,'') ASC, RANDOM() LIMIT 1"
+    p = db.one(q, [db.today(), skip] + fa)
     if not p:  # nothing due: give the next one coming up, flagged as extra
-        q = "SELECT * FROM puzzles WHERE id!=?" + (" AND kind=?" if kind else "") + " ORDER BY due ASC, RANDOM() LIMIT 1"
-        p = db.one(q, [skip] + ([kind] if kind else []))
+        q = "SELECT * FROM puzzles WHERE id!=?" + flt + " ORDER BY due ASC, RANDOM() LIMIT 1"
+        p = db.one(q, [skip] + fa)
         if not p: return jsonify(None)
         out = puzzle_out(p); out["extra"] = True; return jsonify(out)
     return jsonify(puzzle_out(p))
@@ -108,7 +110,9 @@ def tracker_api():
 @app.get("/api/clock")
 def clock_api():
     from . import clock
-    return jsonify(clock.summary())
+    out = dict(clock.summary())
+    out["timed"] = db.one("SELECT COUNT(*) n, SUM(due<=?) due FROM puzzles WHERE limit_s IS NOT NULL", (db.today(),))
+    return jsonify(out)
 
 @app.post("/api/puzzle/check")
 def puzzle_check():
