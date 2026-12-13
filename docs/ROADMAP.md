@@ -19,6 +19,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
 - Opening weak spots (roadmap item 1, part 3): repairs with "keep my move", missing theory against popular Lichess replies with Stockfish "new theory" in the drill, good-position-poor-result lines with the games.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
+- Opening tutorial ("Samouczek"): Budapest, Caro-Kann (classical, advance, Fantasy, exchange, 5.Qe2 trap), Bishop's Opening, Italian, Ruy Lopez, London, Alapin vs the Sicilian, Scandinavian incl. Max's 4.b4 gambit and its traps. Short idea notes, all moves verified by Stockfish, learn + practice mode with SRS, reading links per opening.
 - Clock insights (roadmap item 3): "Zegar" section in Postępy – blunder rate by clock, fast moves in critical positions (multipv=2 gap ≥15 win%), long thinks in simple ones (gap <4), lost-on-time-from-winning with both clocks, piece trades while winning; flagged moments open in free play.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
