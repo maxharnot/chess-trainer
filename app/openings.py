@@ -86,6 +86,14 @@ def _agg(rows):
         n["score"] = round(100 * (n["wins"] + 0.5 * n["draws"]) / n["games"]) if n["games"] else None
     return out
 
+def games_at(color, path, speed_="", limit=15):
+    """Max's games that reached `path` (newest first). Moves are stored as a JSON list, so a prefix match works."""
+    prefix = json.dumps(path.split())[:-1] if path.strip() else "["
+    rows = db.rows("SELECT id, link, end_time, tc, result, term, opp_name, opp_rating, my_rating FROM games "
+                   "WHERE color=? AND moves LIKE ? ORDER BY end_time DESC", (color, prefix + "%"))
+    rows = [r for r in rows if not speed_ or speed(r["tc"]) == speed_]
+    return {"total": len(rows), "games": rows[:limit]}
+
 def node(color, path, speed_=""):
     """The node at `path` plus its children (most played first) for the given colour and speed ('' = all)."""
     ensure()
@@ -108,5 +116,6 @@ def node(color, path, speed_=""):
         # change of eval caused by this move, from Max's point of view (negative = the move cost him)
         k["delta"] = k["eval_cp"] - cur["eval_cp"] if cur and cur["eval_cp"] is not None and k["eval_cp"] is not None else None
         k["best"] = bool(cur and k["path"].split()[-1] == cur.get("best_uci"))
+    ch = db.one("SELECT uci FROM repertoire_choice WHERE color=? AND path=?", (color, path))
     return {"color": color, "path": path, "sans": sans, "fen": b.fen(), "my_turn": mine, "max_ply": MAX_PLY,
-            "node": cur, "children": kids}
+            "node": cur, "children": kids, "choice": ch["uci"] if ch else None}

@@ -74,3 +74,6 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .otree td{white-space:nowrap}.otree td.n,.otree th.n{text-align:right}.otree tr.click{cursor:pointer}.otree tr.click:hover td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .wdl{display:inline-flex;width:90px;height:10px;border-radius:99px;overflow:hidden;vertical-align:middle;background:var(--bad)}.wdl i{display:block;height:100%}.wdl .w{background:var(--ok)}.wdl .d{background:#9aa39d}.wdl .l{flex:1}
 .linkish{background:none;border:0;color:var(--acc);padding:0;cursor:pointer;text-decoration:underline}
+.star{min-height:0;padding:0 4px;border:0;background:none;font-size:18px;line-height:1;color:var(--mute)}.star.on{color:var(--acc)}
+#oGames{margin:10px 0}#oGames summary{cursor:pointer;color:var(--mute)}
+#wPanel h3{margin:22px 0 4px}.wk{padding:10px 0;border-bottom:1px solid var(--line)}.wk .row{margin-top:6px}.wk button{min-height:34px;font-size:14px}.wl{color:var(--mute)}
