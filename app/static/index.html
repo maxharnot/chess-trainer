@@ -16,8 +16,11 @@
     <a href="#dzis" data-v="dzis">Dziś</a>
     <a href="#zadania" data-v="zadania">Zadania</a>
     <a href="#grozby" data-v="grozby">Groźby</a>
+    <a href="#plany" data-v="plany">Plany</a>
     <a href="#dogrywka" data-v="dogrywka">Dogrywka</a>
     <a href="#debiuty" data-v="debiuty">Debiuty</a>
+    <a href="#samouczek" data-v="samouczek">Samouczek</a>
+    <a href="#koncowki" data-v="koncowki">Końcówki</a>
     <a href="#rywal" data-v="rywal">Rywal</a>
     <a href="#postepy" data-v="postepy">Postępy</a>
     <a href="#ustawienia" data-v="ustawienia">Ustawienia</a>
@@ -35,6 +38,7 @@
       <div class="goals">
         <div class="goal"><div class="gl"><span>Zadania z twoich błędów</span><b id="gP"></b></div><div class="bar"><i id="gPb"></i></div></div>
         <div class="goal" id="gTrow" hidden><div class="gl"><span>Co grozi rywal?</span><b id="gT"></b></div><div class="bar"><i id="gTb"></i></div></div>
+        <div class="goal" id="gOrow" hidden><div class="gl"><span>Debiuty (pozycje z treningu)</span><b id="gO"></b></div><div class="bar"><i id="gOb"></i></div></div>
         <div class="goal"><div class="gl"><span>Dogrywki wygranych pozycji</span><b id="gC"></b></div><div class="bar"><i id="gCb"></i></div></div>
       </div>
       <button class="primary big" id="startPlan">Zacznij trening</button>
@@ -48,7 +52,7 @@
     </div>
   </div>
   <div class="cards">
-    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueT"></span> groźb · <span id="dueC"></span> dogrywek</p></div>
+    <div class="card"><h3>Do powtórki dziś</h3><p class="num" id="dueP">–</p><p class="muted">zadań · <span id="dueT"></span> groźb · <span id="dueC"></span> dogrywek · <span id="dueO"></span> debiutów</p></div>
     <div class="card"><h3>Opanowane zadania</h3><p class="num" id="learned">–</p><p class="muted">z <span id="ptotal"></span> (rozwiązane poprawnie min. 3 razy z rzędu)</p></div>
     <div class="card"><h3>Synchronizacja z chess.com</h3><p id="syncMsg" class="muted">–</p><button id="syncBtn">Pobierz nowe partie</button></div>
   </div>
@@ -71,6 +75,26 @@
         <button class="primary" id="pNext">Następne →</button>
       </div>
       <p class="muted small" id="pBox"></p>
+    </aside>
+  </div>
+</section>
+
+<!-- PLANY -->
+<section id="v-plany" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="plBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <span class="tag">Plan w grze środkowej</span>
+      <h2 id="plStage"></h2>
+      <p class="muted" id="plMeta"></p>
+      <div class="msg" id="plMsg"></div>
+      <div id="plEx" class="ex" hidden></div>
+      <div class="row wrap">
+        <button id="plPlan" hidden>Pokaż plan Stockfisha</button>
+        <button class="primary" id="plNext">Następne →</button>
+      </div>
+      <p class="muted small" id="plBox"></p>
+      <p class="muted small">Spokojne pozycje z twoich partii (ruchy 11–35), w których bez wielkiego błędu oddałeś trochę przewagi. To nie taktyka: szukasz dobrego planu. Dobry jest każdy ruch, który Stockfish ocenia najwyżej 0,3 pionka gorzej od najlepszego. Potem zobaczysz trzy najlepsze ruchy silnika i jego plan na planszy.</p>
     </aside>
   </div>
 </section>
@@ -108,17 +132,36 @@
         <select id="oSpeed" aria-label="Tempo"><option value="">Wszystkie tempa</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option></select>
       </div>
       <div class="crumbs" id="oCrumbs"></div>
-      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button></div>
+      <div class="row wrap"><button id="oBack" title="Strzałka w lewo">← Cofnij</button><button id="oStart">Pozycja startowa</button><button class="primary" id="oDrill">Trenuj od tej pozycji</button><button id="oWeak">Słabe punkty</button><button id="oDueBtn" hidden></button></div>
       <p class="muted small" id="oDue"></p>
       <p class="osum" id="oSum"></p>
       <div class="msg small" id="oMsg"></div>
       <table class="otree"><thead><tr><th>Ruch</th><th class="n">Partie</th><th class="n" title="Lichess 1200–1600, bullet i blitz: jak często grany">Lichess</th><th>Wynik</th><th class="n">Ocena</th><th></th></tr></thead><tbody id="oRows"></tbody></table>
       <p><button id="oRare" class="linkish" hidden></button></p>
       <div id="oLi" class="small"></div>
+      <details id="oGames"><summary>Twoje partie z tej pozycji <span id="oGamesN"></span></summary><div id="oGamesList"></div></details>
+      <details class="odet" id="oDevBox"><summary>Gdzie schodzisz z teorii (ostatnie partie)</summary><div id="oDev" class="small"></div></details>
+      <details class="odet" id="oGapBox"><summary>Dziury w debiutach</summary><div id="oGap" class="small"></div></details>
       <p class="muted small">Drzewo z Twoich partii (pierwsze 12 ruchów). Wynik = Twoje punkty w procentach. Ocena Stockfisha jest zawsze z Twojej strony: plus = lepiej dla Ciebie. Kliknij ruch w tabeli albo zagraj go na planszy.</p>
       </div>
+      <div id="wPanel" hidden>
+        <div class="row between wrap">
+          <h2 id="wTitle">Słabe punkty</h2>
+          <div class="seg" role="group" aria-label="Kolor"><button id="wW">Białymi</button><button id="wB">Czarnymi</button></div>
+        </div>
+        <button id="wBack">← Drzewo</button>
+        <h3>Twoje ruchy do poprawy</h3>
+        <p class="muted small">Ruchy, które grasz co najmniej 3 razy, a Stockfish ocenia je o pół pionka lub więcej gorzej niż najlepszy. Jeśli grasz tak świadomie (np. gambit), kliknij „Zostaję przy…”.</p>
+        <div id="wRepairs"></div><p class="small" id="wKept"></p>
+        <h3>Popularne ruchy rywali, na które nie masz teorii</h3>
+        <p class="muted small">Pozycje z co najmniej 4 Twoich partii, w których na Lichess (1200–1600) co najmniej 10% rywali gra ruch, którego prawie nie spotkałeś. Trening podpowie odpowiedź Stockfisha.</p>
+        <div id="wCover"></div>
+        <h3>Dobra pozycja, słaby wynik</h3>
+        <p class="muted small">Linie, w których po debiucie stoisz co najmniej równo, a zdobywasz 40% punktów lub mniej. Tu punkty uciekają w grze środkowej: przejrzyj partie.</p>
+        <div id="wResults"></div>
+      </div>
       <div id="dPanel" hidden>
-        <span class="tag">Trening debiutu</span>
+        <span class="tag" id="dTag">Trening debiutu</span>
         <h2 id="dStage"></h2>
         <p class="muted" id="dLine"></p>
         <div class="msg" id="dMsg"></div>
@@ -128,6 +171,36 @@
           <button id="dExit">Wróć do drzewa</button>
         </div>
         <p class="muted small">Aplikacja gra za rywala ruchy, które najczęściej spotykasz: z Twoich partii i z Lichess (1200–1600). Ty grasz swój repertuar z pamięci. Repertuar to ruch, który najczęściej grasz w tej pozycji; jeśli Stockfish uznaje go za błąd, trenujesz jego poprawkę. Pozycje z błędem wracają do powtórki.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- SAMOUCZEK -->
+<section id="v-samouczek" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="lBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <div id="lList">
+        <h2>Samouczek debiutów</h2>
+        <p class="muted small">Krótkie linie z pomysłami do każdego ruchu. Każdy ruch sprawdził Stockfish, a linie to typowe, „ludzkie” warianty, nie ruchy silnika. Najpierw przejdź linię strzałkami, potem przećwicz ją z pamięci: linia wraca do powtórki, aż zagrasz ją bez błędu kilka razy.</p>
+        <div id="lOpenings"></div>
+      </div>
+      <div id="lLesson" hidden>
+        <div class="row between wrap"><span class="tag" id="lTag"></span><button id="lBack">← Lista</button></div>
+        <h2 id="lTitle"></h2>
+        <div class="crumbs" id="lMoves"></div>
+        <div class="evalbar" title="Ocena Stockfisha (z twojej strony)"><i id="lEvalBar"></i><span id="lEval"></span></div>
+        <div class="msg" id="lNote"></div>
+        <div class="row wrap" id="lLearnBtns">
+          <button id="lPrev" title="Strzałka w lewo">←</button><button id="lNext" title="Strzałka w prawo">→</button>
+          <button class="primary" id="lPractice">Przećwicz z pamięci</button>
+        </div>
+        <div class="row wrap" id="lPracBtns" hidden>
+          <button id="lShow">Pokaż ruch</button><button id="lLearn">Wróć do nauki</button><button class="primary" id="lAgain">Jeszcze raz</button>
+        </div>
+        <p class="small"><a id="lLichess" target="_blank" rel="noopener">Otwórz tę pozycję w Lichess (analiza i baza partii)</a></p>
+        <p class="muted small" id="lStatus"></p>
       </div>
     </aside>
   </div>
@@ -153,6 +226,16 @@
       </div>
     </aside>
   </div>
+</section>
+
+<!-- KOŃCÓWKI -->
+<section id="v-koncowki" class="view" hidden>
+  <h1>Końcówki</h1>
+  <p class="lead">Grasz przeciw Stockfishowi na pełnej sile, a o wyniku decyduje jego ocena. Od prostych matów po mat gońcem i skoczkiem. Każda pozycja wraca do powtórki, aż zagrasz ją pewnie kilka razy.</p>
+  <div id="egLevels"></div>
+  <h2 class="sec">Końcówki z twoich partii</h2>
+  <p class="muted small">Wygrane pozycje z mało figurami, których nie udało ci się wygrać. Cel: dograć do wygranej.</p>
+  <div class="panel plist"><table id="egOwn"></table></div>
 </section>
 
 <!-- DOGRYWKA -->
@@ -205,6 +288,19 @@
   <h2 class="sec">Czy trening działa w partiach?</h2>
   <p class="muted small" id="gaIntro"></p>
   <div class="panel"><table class="ba" id="gaTable"></table></div>
+
+  <h2 class="sec">Zegar</h2>
+  <div class="row wrap between">
+    <p class="muted small" id="clIntro"></p>
+    <div class="seg" id="clSpeed"></div>
+  </div>
+  <div class="cards" id="clKpis"></div>
+  <div class="charts">
+    <div class="chart"><h3>Blundery a czas na zegarze</h3><p class="muted small">Odsetek ruchów, po których szanse spadły o ≥30 punktów procentowych, według czasu, jaki miałeś przy podejmowaniu decyzji.</p><table class="ba" id="clBuckets"></table></div>
+  </div>
+  <h3 style="margin-top:20px">Momenty do przejrzenia</h3>
+  <p class="muted small">Kliknij wiersz, żeby zagrać tę pozycję z silnikiem.</p>
+  <div class="panel plist"><table id="clMoments"></table></div>
 
   <h2 class="sec">Kalendarz treningów</h2>
   <div class="panel"><div class="cal" id="cal"></div><p class="muted small" id="calInfo"></p></div>
