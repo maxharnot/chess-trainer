@@ -23,6 +23,8 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Clock insights (roadmap item 3): "Zegar" section in Postępy – blunder rate by clock, fast moves in critical positions (multipv=2 gap ≥15 win%), long thinks in simple ones (gap <4), lost-on-time-from-winning with both clocks, piece trades while winning; flagged moments open in free play.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
+- Endgame trainer ("Końcówki"): mates (Q, R, two bishops, B+N), pawn endings (square, opposition, Réti), Lucena, Philidor, Q vs pawn on the 7th, plus low-material won positions from Max's games; played against full-strength Stockfish, judged by its eval, with SRS.
+
 ## Next (in priority order)
 
 ### 1. Advanced opening trainer
