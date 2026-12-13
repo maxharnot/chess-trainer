@@ -17,7 +17,10 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Multi-move combinations with alternative-move acceptance (#1), stale-server fix (#2), progress tracker with mastery/motifs/calendar/game impact (#3), hidden combination length (#4).
 - Bug fixes: free play from a puzzle (#7), defender Elo no longer weakens later analysis (#6).
 - "Co grozi rywal?" trainer (roadmap item 2): threat tasks from ignored threats, two-step solve, SRS, daily goal, Postępy section.
+- Opening weak spots (roadmap item 1, part 3): repairs with "keep my move", missing theory against popular Lichess replies with Stockfish "new theory" in the drill, good-position-poor-result lines with the games.
 - Opening drill (roadmap item 1, part 2): Lichess explorer with local cache, drill mode against popular opponent moves, repertoire repairs from Stockfish, SRS cards.
+- Opening tutorial ("Samouczek"): Budapest, Caro-Kann (classical, advance, Fantasy, exchange, 5.Qe2 trap), Bishop's Opening, Italian, Ruy Lopez, London, Alapin vs the Sicilian, Scandinavian incl. Max's 4.b4 gambit and its traps. Short idea notes, all moves verified by Stockfish, learn + practice mode with SRS, reading links per opening.
+- Clock insights (roadmap item 3): "Zegar" section in Postępy – blunder rate by clock, fast moves in critical positions (multipv=2 gap ≥15 win%), long thinks in simple ones (gap <4), lost-on-time-from-winning with both clocks, piece trades while winning; flagged moments open in free play.
 - Opening tree (roadmap item 1, part 1): "Debiuty" tab with Max's repertoire per colour and speed, results and Stockfish eval per move, flags for own inaccuracies, opponent mistakes and lines that lose points despite a fine position.
 
 - Endgame trainer ("Końcówki"): mates (Q, R, two bishops, B+N), pawn endings (square, opposition, Réti), Lucena, Philidor, Q vs pawn on the 7th, plus low-material won positions from Max's games; played against full-strength Stockfish, judged by its eval, with SRS.
@@ -27,9 +30,9 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 ### 1. Advanced opening trainer
 - ~~Build a repertoire tree from Max's own games (per colour), with results and Stockfish eval at every branch.~~ Done ("Debiuty" tab).
 - ~~What opponents at his level actually play: Lichess opening explorer API (`explorer.lichess.ovh/lichess`, filter ratings 1200–1600, speeds bullet/blitz). chess.com has no explorer API.~~ Done; the explorer needs a Lichess token since 2025.
-- ~~Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).~~ Done. Follow-ups: count drill moves in the daily plan, a "due only" drill that starts at due positions.
-- Deviation detection: after each synced game, show where he left his repertoire and what it cost (eval drop).
-- Gap finder: lines with the largest point loss (known: Budapest after 3.d5 and 3.dxe5 Ng4 4.Bf4 – main line 4…Nc6 5.Nf3 Bb4+ 6.Nbd2 Qe7), each candidate repair verified by Stockfish.
+- ~~Drill mode: the app plays the opponent, choosing moves weighted by popularity at his level; Max answers from memory; mistakes go into SRS (same Leitner logic as puzzles).~~ Done. Daily plan step (3 or 5 first tries, drill and tutorial lines count) and a "due only" drill ("Powtórz zaległe") are done too.
+- ~~Deviation detection~~ Done ("Gdzie schodzisz z teorii" in Debiuty: first move off the tutorial line or repertoire in recent games, with its eval cost and a link to the lesson).
+- ~~Gap finder~~ Done ("Dziury w debiutach": positions with the most points lost vs 50%, a fresh Stockfish search says whether the usual move needs a repair or the points go later; complements "Słabe punkty").
 - Opening explanations must come from engine + statistics, not an LLM.
 
 ### 2. "What does the opponent threaten?" trainer – done, possible follow-ups
@@ -37,9 +40,9 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 - Also use positions where the threat existed but Max blundered differently, and positions from games where he did not blunder at all.
 - Timed mode (e.g. 10 s per task) to train the check under bullet conditions.
 
-### 3. Clock-management insights
-- Per game: time spent per move vs position complexity (eval spread of top moves); flag long thinks in simple positions and fast moves in critical ones.
-- Conversion mode already supports a clock; add a "simplify when winning" coaching metric (trades made while ahead).
+### 3. Clock-management insights – done, possible follow-ups
+- Timed puzzles from the flagged "too fast in a critical position" moments (they are not in SRS yet).
+- In conversion mode: count piece trades during the attempt and show it at the end.
 
 ### 4. Motivation polish
 - "Points saved" estimate (rating impact of fixed mistake types), weekly summary, badges tied to real improvements (e.g. 10 converted wins in a row).

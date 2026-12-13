@@ -18,7 +18,7 @@ function dests(ch) {
 const colorName = c => c === 'w' ? 'white' : 'black';
 
 /* ---------------- views ---------------- */
-const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'koncowki', 'postepy', 'ustawienia'];
+const views = ['dzis', 'zadania', 'grozby', 'dogrywka', 'debiuty', 'samouczek', 'koncowki', 'postepy', 'ustawienia'];
 function show() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'dzis';
   // chessground redraws arrows on a hidden (zero-size) board with NaN coordinates: take them off while away
@@ -32,10 +32,14 @@ function show() {
   if (v === 'dzis') loadToday();
   if (v === 'zadania' && (!P.cur || P.openId)) { const id = P.openId; P.openId = null; nextPuzzle(id); }
   if (v === 'grozby' && !TT.cur) nextThreat();
-  if (v === 'dogrywka' && !C.ch) nextConv();  // C.ch is set by any started game, incl. free play from a puzzle
+  if (v === 'dogrywka' && !C.ch) nextConv();
+  if (v === 'debiuty' && planMode && !D.on && planNext() === 'debiuty') dueNext(true);  // C.ch is set by any started game, incl. free play from a puzzle
   if (v === 'postepy') loadStats();
   if (v === 'koncowki') loadEndgames();
   if (v === 'ustawienia') loadSettings();
+  if (v === 'samouczek' && L.pendingId) { const id = L.pendingId; L.pendingId = null; loadLessons().then(() => openLesson(id)); }
+  else if (v === 'samouczek') { if (!L.data) loadLessons(); else requestAnimationFrame(() => { L.cg.redrawAll(); L.cg.setAutoShapes(L.shapes); }); }
+  else L.cg.setAutoShapes([]);
 }
 window.addEventListener('hashchange', show);
 
@@ -51,22 +55,25 @@ async function loadToday() {
   $('gTrow').hidden = !g.threats;
   $('gT').textContent = `${Math.min(d.threats, g.threats)} / ${g.threats}`;
   $('gTb').style.width = g.threats ? Math.min(100, 100 * d.threats / g.threats) + '%' : '0';
-  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions && d.threats >= g.threats;
+  $('gOrow').hidden = !g.openings;
+  $('gO').textContent = `${Math.min(d.openings, g.openings)} / ${g.openings}`;
+  $('gOb').style.width = g.openings ? Math.min(100, 100 * d.openings / g.openings) + '%' : '0';
+  const met = d.puzzles >= g.puzzles && d.conversions >= g.conversions && d.threats >= g.threats && d.openings >= g.openings;
   $('heroTitle').textContent = met ? 'Plan na dziś wykonany' : 'Plan na dziś';
   $('heroLead').textContent = met ? 'Seria utrzymana. Możesz trenować dalej, każde zadanie się liczy.' :
-    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, ${g.threats ? 'potem „Co grozi rywal?”, a na koniec' : 'potem'} dogranie jednej pozycji, którą przegrałeś z wygranej.`;
-  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions + d.threats ? 'Kontynuuj' : 'Zacznij trening');
+    `Ok. ${g.minutes} minut: najpierw zadania z twoich błędów, ${g.threats ? 'potem „Co grozi rywal?”, ' : ''}${g.openings ? 'kilka pozycji z debiutów, ' : ''}a na koniec dogranie jednej pozycji, którą przegrałeś z wygranej.`;
+  $('startPlan').textContent = met ? 'Trenuj dalej' : (d.puzzles + d.conversions + d.threats + d.openings ? 'Kontynuuj' : 'Zacznij trening');
   $('streakN').textContent = T.streak;
   $('streakTop').textContent = `Seria: ${T.streak} ${T.streak === 1 ? 'dzień' : 'dni'}`;
   $('bestStreak').textContent = `Rekord: ${T.best_streak}`;
   $('week').innerHTML = T.week.map(w => `<span class="${w.met ? 'met' : ''}" title="${esc(w.day)}: ${w.count}">${'PWŚCPSN'[(new Date(w.day).getDay() + 6) % 7]}</span>`).join('');
-  $('dueP').textContent = T.due.puzzles; $('dueT').textContent = T.due.threats; $('dueC').textContent = T.due.conversions;
+  $('dueP').textContent = T.due.puzzles; $('dueT').textContent = T.due.threats; $('dueC').textContent = T.due.conversions; $('dueO').textContent = T.due.openings;
   $('learned').textContent = T.puzzles_learned; $('ptotal').textContent = T.puzzles_total;
   syncText(T.sync, T.last_sync);
 }
 function syncText(s, last) {
   let t = s.msg || '';
-  if (['analyse', 'lines', 'mine', 'openings', 'threats'].includes(s.state)) t = `${s.msg} (w tle)`;
+  if (['analyse', 'lines', 'mine', 'openings', 'threats', 'clock'].includes(s.state)) t = `${s.msg} (w tle)`;
   if (s.state === 'idle') t = last ? `Ostatnio: ${last.replace('T', ' ')}` : 'Jeszcze nie synchronizowano.';
   $('syncMsg').textContent = t;
 }
@@ -82,10 +89,11 @@ function planNext() {
   const g = T.goal, d = T.done;
   if (d.puzzles < g.puzzles) return 'zadania';
   if (d.threats < g.threats) return 'grozby';
+  if (d.openings < g.openings) return 'debiuty';
   if (d.conversions < g.conversions) return 'dogrywka';
   return null;
 }
-const PLAN_NAME = { zadania: 'zadania', grozby: '„Co grozi rywal?”', dogrywka: 'dogrywkę' };
+const PLAN_NAME = { zadania: 'zadania', grozby: '„Co grozi rywal?”', debiuty: 'debiuty', dogrywka: 'dogrywkę' };
 const planDoneMsg = what => { const n = planNext(); return ` <br>Cel ${what} na dziś zrobiony. ` + (n ? `Czas na ${PLAN_NAME[n]} →` : 'Cały plan na dziś wykonany!'); };
 $('startPlan').onclick = () => { planMode = true; location.hash = planNext() || 'zadania'; };
 
@@ -133,6 +141,8 @@ function drawOpening() {
     if (k.best) note = '<span class="pill" style="background:var(--ok)">Stockfish</span>';
     else if (d.my_turn && k.delta != null && k.delta <= -50) note = `<span class="pill" style="background:var(--bad)" title="Ocena spada o ${(-k.delta / 100).toFixed(2)}">${fmtEval(k.delta)}</span>`;
     else if (!d.my_turn && k.delta != null && k.delta >= 50) note = `<span class="pill" style="background:#3b82c4" title="Ten ruch rywala oddaje ${(k.delta / 100).toFixed(2)}">błąd rywala</span>`;
+    const u = k.path.split(' ').pop();
+    if (d.my_turn) note = `<button class="star${d.choice === u ? ' on' : ''}" data-star="${u}" title="${d.choice === u ? 'Twój wybór w tej pozycji (kliknij, żeby cofnąć)' : 'Ustaw jako mój ruch w tej pozycji (trening będzie go wymagał)'}">${d.choice === u ? '★' : '☆'}</button> ` + note;
     if (k.games >= 5 && k.score < 40 && k.eval_cp != null && k.eval_cp >= 0) note += ' <span class="pill" style="background:#8a5a00" title="Pozycja w porządku, ale wynik słaby: punkty uciekają później">tracisz punkty</span>';
     return `<tr class="click" data-u="${k.path.split(' ').pop()}"><td><b>${esc(k.san)}</b></td><td class="n">${k.games}</td><td class="n li" data-u="${k.path.split(' ').pop()}"></td>
       <td><div class="wdl" title="+${k.wins} =${k.draws} −${k.losses}"><i class="w" style="width:${w}%"></i><i class="d" style="width:${dr}%"></i><i class="l"></i></div> ${k.score}%</td>
@@ -140,6 +150,7 @@ function drawOpening() {
   }).join('');
   loadLichess(d);
   loadDue();
+  if ($('oGames').open) loadGames();
   const hidden = kids.length - shown.length;
   $('oRare').hidden = !hidden && !O.rare;
   $('oRare').textContent = O.rare ? 'Ukryj rzadkie ruchy' : `Pokaż rzadkie ruchy (${hidden}, po 1 partii)`;
@@ -169,24 +180,148 @@ async function loadLichess(d) {
       other.map(m => `<b>${esc(m.san)}</b> ${Math.round(100 * m.share)}%`).join(', ') : '');
 }
 async function loadDue() {
+  const all = await api('/api/drill/due');
+  $('oDueBtn').hidden = !all.due; $('oDueBtn').textContent = `Powtórz zaległe (${all.due})`;
   const s = await api(`/api/drill/stats?color=${O.color}`);
   $('oDue').textContent = s.n ? `Trening ${O.color === 'w' ? 'białymi' : 'czarnymi'}: ${s.n} pozycji ćwiczonych, ${s.solid} pewnych, ${s.due} do powtórki dziś.` : '';
 }
-$('oRows').onclick = e => { const tr = e.target.closest('tr[data-u]'); if (tr) { O.path.push(tr.dataset.u); loadOpening(); } };
+$('oRows').onclick = async e => {
+  const star = e.target.closest('[data-star]');
+  if (star) {  // pick / unpick Max's own move for this position
+    const u = O.data.choice === star.dataset.star ? null : star.dataset.star;
+    await api('/api/openings/choice', { color: O.color, path: O.path.join(' '), uci: u });
+    return loadOpening();
+  }
+  const tr = e.target.closest('tr[data-u]'); if (tr) { O.path.push(tr.dataset.u); loadOpening(); }
+};
+// Max's games that reached the position on the board
+async function loadGames() {
+  const seq = O.seq, r = await api(`/api/openings/games?color=${O.color}&speed=${O.speed}&path=${encodeURIComponent(O.path.join(' '))}`);
+  if (seq !== O.seq) return;
+  const res = { win: ['wygrana', 'var(--ok)'], loss: ['porażka', 'var(--bad)'], draw: ['remis', '#9aa39d'] };
+  $('oGamesN').textContent = `(${r.total})`;
+  $('oGamesList').innerHTML = r.games.length ? '<table class="small"><tbody>' + r.games.map(g => `<tr><td>${dateOf(g.end_time)}</td><td>${esc(tcName(g.tc))}</td><td>${esc(g.opp_name || '?')} (${g.opp_rating || '?'})</td>
+    <td><span class="pill" style="background:${res[g.result][1]}">${res[g.result][0]}</span></td><td>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">chess.com ↗</a>` : ''}</td></tr>`).join('') + '</tbody></table>'
+    + (r.total > r.games.length ? `<p class="muted small">Pokazuję ${r.games.length} najnowszych z ${r.total}.</p>` : '') : '<p class="muted small">Brak partii.</p>';
+}
+$('oGames').ontoggle = () => { if ($('oGames').open) loadGames(); };
+
+/* ---------------- weak spots ---------------- */
+let weakPoll = null;
+const moveNo = (path, san) => { const ply = path ? path.split(' ').length : 0; return `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'}${san}`; };
+async function loadWeak() {
+  clearTimeout(weakPoll);
+  const color = O.color, w = await api(`/api/openings/weak?color=${color}`);
+  if ($('wPanel').hidden || color !== O.color) return;
+  $('wTitle').textContent = `Słabe punkty ${color === 'w' ? 'białymi' : 'czarnymi'}`;
+  const btn = (act, path, extra = '', label = '') => `<button data-act="${act}" data-path="${esc(path)}" ${extra}>${label}</button>`;
+  $('wRepairs').innerHTML = w.repairs.length ? w.repairs.map(r => `<div class="wk"><div><span class="wl">${esc(r.line)}</span>: grasz <b>${esc(moveNo(r.path, r.san))}</b> (${r.games}×), Stockfish: <b>${esc(r.best_san || '?')}</b>, ocena ${fmtEval(r.drop)}.</div>
+      <div class="row wrap">${btn('drill', r.path, '', 'Trenuj poprawkę')}${btn('show', r.path, '', 'Pokaż w drzewie')}${btn('keep', r.path, `data-uci="${r.uci}"`, `Zostaję przy ${esc(r.san)}`)}</div></div>`).join('')
+    : '<p class="muted">Nie ma tu Twoich częstych ruchów, które Stockfish uznaje za wyraźnie gorsze.</p>';
+  $('wKept').innerHTML = w.kept.length ? 'Zostajesz przy swoim: ' + w.kept.map(r => `<b>${esc(moveNo(r.path, r.san))}</b> po ${esc(r.line)} <button class="linkish" data-act="unkeep" data-path="${esc(r.path)}">przywróć poprawkę</button>`).join('; ') : '';
+  let cov = '';
+  if (!w.has_token) cov = '<p class="muted">Potrzebny token Lichess (<a href="#ustawienia">Ustawienia</a>).</p>';
+  else {
+    if (w.lichess_error) cov += `<p class="muted">${esc(w.lichess_error)}</p>`;
+    if (w.progress.state === 'running' || w.coverage_missing) cov += `<p class="muted">Sprawdzam pozycje w Lichess: ${w.progress.done}/${w.progress.total || w.coverage_missing}… Lista uzupełnia się sama.</p>`;
+    cov += w.coverage.length ? w.coverage.map(c => `<div class="wk"><div><span class="wl">${esc(c.line)}</span>: tak gra <b>${c.share}%</b> rywali na Lichess, Ty masz ${c.own ? c.own + ' partię' : '0 partii'} (pozycja z ${c.reach_games} Twoich partii).</div>
+        <div class="row wrap">${btn('drill', c.path + ' ' + c.move_uci, '', 'Przygotuj odpowiedź')}${btn('show', c.path, '', 'Pokaż w drzewie')}</div></div>`).join('')
+      : (w.progress.state === 'running' || w.coverage_missing ? '' : '<p class="muted">Na popularne ruchy rywali masz już teorię.</p>');
+  }
+  $('wCover').innerHTML = cov;
+  $('wResults').innerHTML = w.results.length ? w.results.map(r => `<div class="wk"><div><span class="wl">${esc(r.line)}</span>: ocena ${fmtEval(r.eval_cp)}, a wynik ${r.score}% w ${r.games} partiach (${r.lost.toFixed(1)} pkt mniej, niż daje ocena).</div>
+      <div class="row wrap">${btn('games', r.path, '', 'Zobacz partie')}${btn('drill', r.path, '', 'Trenuj dalej')}</div></div>`).join('')
+    : '<p class="muted">Brak linii z dobrą oceną i słabym wynikiem.</p>';
+  if (w.has_token && (w.progress.state === 'running' || w.coverage_missing) && !w.lichess_error) weakPoll = setTimeout(loadWeak, 4000);
+}
+function showWeak(on) {
+  $('wPanel').hidden = !on; $('oPanel').hidden = on;
+  $('wW').classList.toggle('on', O.color === 'w'); $('wB').classList.toggle('on', O.color === 'b');
+  if (on) { $('wRepairs').innerHTML = $('wCover').innerHTML = $('wResults').innerHTML = '<p class="muted">Liczę…</p>'; loadWeak(); }
+  else clearTimeout(weakPoll);
+}
+$('oWeak').onclick = () => showWeak(true);
+$('wBack').onclick = () => showWeak(false);
+$('wPanel').onclick = async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const path = b.dataset.path ? b.dataset.path.split(' ').filter(Boolean) : [];
+  if (b.dataset.act === 'keep' || b.dataset.act === 'unkeep') {
+    await api('/api/openings/choice', { color: O.color, path: path.join(' '), uci: b.dataset.act === 'keep' ? b.dataset.uci : null });
+    return loadWeak();
+  }
+  showWeak(false);
+  O.path = path;
+  if (b.dataset.act === 'drill') return drillStart(path);
+  await loadOpening();
+  if (b.dataset.act === 'games') { $('oGames').open = true; loadGames(); $('oGames').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+};
 $('oCrumbs').onclick = e => { const a = e.target.closest('a[data-i]'); if (!a) return; e.preventDefault(); O.path = O.path.slice(0, +a.dataset.i); loadOpening(); };
 $('oBack').onclick = () => { if (O.path.length) { O.path.pop(); loadOpening(); } };
 $('oStart').onclick = () => { O.path = []; loadOpening(); };
-$('oW').onclick = () => { if (O.color !== 'w') { O.color = 'w'; O.path = []; loadOpening(); } };
-$('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loadOpening(); } };
+const colorChanged = () => { if ($('oDevBox').open) loadDeviations(); if ($('oGapBox').open) loadGaps(); };
+$('oW').onclick = () => { if (O.color !== 'w') { O.color = 'w'; O.path = []; loadOpening(); colorChanged(); } };
+$('oB').onclick = () => { if (O.color !== 'b') { O.color = 'b'; O.path = []; loadOpening(); colorChanged(); } };
+$('wW').onclick = () => { O.color = 'w'; O.path = []; $('wW').classList.add('on'); $('wB').classList.remove('on'); loadWeak(); };
+$('wB').onclick = () => { O.color = 'b'; O.path = []; $('wB').classList.add('on'); $('wW').classList.remove('on'); loadWeak(); };
 $('oSpeed').onchange = () => { O.speed = $('oSpeed').value; loadOpening(); };
 $('oRare').onclick = () => { O.rare = !O.rare; drawOpening(); };
+// deviations from theory in recent games, and the positions that cost the most points (loaded when opened)
+const sansLine = (sans, from = 0) => sans.map((s, i) => ((from + i) % 2 === 0 ? `${(from + i) / 2 + 1}.` : (i === 0 ? `${Math.ceil((from + i) / 2)}…` : '')) + s).join(' ');
+function openPath(path, color) { O.color = color; O.path = path ? path.split(' ') : []; loadOpening(); $('oBoard').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function openLessonFrom(id) { L.pendingId = id; location.hash = 'samouczek'; }
+async function loadDeviations() {
+  $('oDev').innerHTML = '<p class="muted">Sprawdzam ostatnie partie…</p>';
+  const r = await api(`/api/repertoire/deviations?color=${O.color}&limit=30`);
+  const rows = r.games.filter(g => g.dev);
+  $('oDev').innerHTML = `<p class="muted">${r.n} ostatnich partii ${O.color === 'w' ? 'białymi' : 'czarnymi'}: w ${r.n_dev} zszedłeś z teorii (linii z samouczka albo swojego repertuaru), w ${r.n_costly} kosztowało to ≥0,5 pionka` +
+    (r.avg_cost != null ? `, średnio ${(r.avg_cost / 100).toFixed(2)}.` : '.') + ' Kliknij wiersz, żeby zobaczyć pozycję w drzewie.</p>' +
+    (rows.length ? '<table class="otree"><tr><th>Partia</th><th>Ruch</th><th>Teoria</th><th class="n">koszt</th><th></th></tr>' + rows.map(g => {
+      const d = g.dev, bad = d.cost >= 50;
+      return `<tr class="click" data-path="${esc(d.path)}"><td>${dateOf(g.end_time)} · ${esc(g.opp_name || '')}</td><td>${d.move_no}${d.ply % 2 ? '…' : '.'} <b>${esc(d.played_san)}</b></td>
+        <td>${esc(d.expected_san)} <span class="muted">(${d.source === 'lesson' ? 'samouczek' : 'repertuar'})</span></td>
+        <td class="n ${bad ? 'worse' : ''}">${d.cost ? '−' + (d.cost / 100).toFixed(2) : '0'}</td>
+        <td>${d.lesson_id ? `<button class="linkish" data-les="${esc(d.lesson_id)}" title="${esc(d.lesson_name)}">lekcja</button>` : ''}</td></tr>`;
+    }).join('') + '</table>' : '<p>Wszystkie sprawdzone partie szły zgodnie z teorią. 👍</p>');
+  $('oDev').querySelectorAll('tr.click').forEach(tr => tr.onclick = e => { if (e.target.dataset.les) return openLessonFrom(e.target.dataset.les); openPath(tr.dataset.path, O.color); });
+}
+async function loadGaps() {
+  $('oGap').innerHTML = '<p class="muted">Liczę (Stockfish sprawdza każdą pozycję, za pierwszym razem do pół minuty)…</p>';
+  const r = await api(`/api/repertoire/gaps?color=${O.color}`);
+  $('oGap').innerHTML = r.gaps.length ? '<p class="muted">Pozycje (twój ruch), w których tracisz najwięcej punktów względem 50%. Stockfish mówi, czy winny jest twój zwykły ruch.</p>' + r.gaps.map(g => `
+    <div class="gap click" data-path="${esc(g.path)}">
+      <div class="row between"><b>${esc(sansLine(g.sans)) || 'Pozycja startowa'}</b><span class="worse">−${g.lost} pkt</span></div>
+      <div class="muted">${g.games} ${gamesWord(g.games)}, wynik ${g.score}%. Grasz zwykle <b>${esc(g.main_san)}</b> (${g.main_games}×).</div>
+      <div>${g.repair ? `<span class="pill" style="background:var(--bad)">poprawka</span> Stockfish: <b>${esc(g.best_san)}</b> zamiast ${esc(g.main_san)}, różnica ${(g.loss / 100).toFixed(2)}.`
+        : `<span class="pill" style="background:var(--ok)">ruch OK</span> ${esc(g.main_san)} jest w porządku (ocena ${fmtEval(g.main_cp)}). Punkty uciekają później, w grze środkowej.`}
+      ${g.lesson_id ? ` <button class="linkish" data-les="${esc(g.lesson_id)}">lekcja: ${esc(g.lesson_name)}</button>` : ''}</div>
+    </div>`).join('') : '<p class="muted">Brak pozycji z wyraźną stratą punktów (min. 4 partie).</p>';
+  $('oGap').querySelectorAll('.gap').forEach(el => el.onclick = e => { if (e.target.dataset.les) return openLessonFrom(e.target.dataset.les); openPath(el.dataset.path, O.color); });
+}
+$('oDevBox').ontoggle = () => { if ($('oDevBox').open) loadDeviations(); };
+$('oGapBox').ontoggle = () => { if ($('oGapBox').open) loadGaps(); };
 document.addEventListener('keydown', e => {
   if (location.hash !== '#debiuty' || D.on || e.target.closest('input,select,textarea')) return;
   if (e.key === 'ArrowLeft') $('oBack').click();
 });
 
 /* ---------------- opening drill ---------------- */
-const D = { on: false, start: [], path: [], first: true, busy: false, clean: 0, moves: 0, seq: 0 };
+const D = { on: false, start: [], path: [], first: true, busy: false, clean: 0, moves: 0, seq: 0, due: false, card: null };
+// "due only": jump straight to positions whose opening card is due; one answer per card, then the next card
+async function dueNext(fromPlan) {
+  const r = await api(`/api/drill/due?skip=${encodeURIComponent(D.card ? D.card.id : '')}`);
+  if (!r.card) {
+    D.due = false; D.card = null;
+    if (fromPlan || D.on) {  // nothing (more) due: carry on with a normal drill from the start position
+      drillStart([]);
+      $('dMsg').innerHTML = '<span class="muted small">Nic więcej nie czeka na powtórkę. Zwykły trening od pozycji startowej.</span>';
+    }
+    return;
+  }
+  D.due = true; D.card = r.card;
+  if (O.color !== r.card.color) { O.color = r.card.color; O.path = []; }
+  drillStart(r.card.path.split(' ').filter(Boolean));
+  $('dMsg').innerHTML = `<span class="muted small">Do powtórki: ${r.due}. Pozycja z linii ${esc(r.card.san || '')}</span>`;
+}
 const chessAt = path => { const ch = new Chess(); for (const u of path) ch.move(moveObj(u)); return ch; };
 const myColor = () => O.color;
 function drillBoard(lastUci, movable) {
@@ -201,12 +336,14 @@ function drillLine() {
   $('dLine').textContent = sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + s).join(' ') || 'Pozycja startowa';
 }
 function drillStart(from) {
+  $('dTag').textContent = D.due ? 'Powtórka debiutu' : 'Trening debiutu';
   D.on = true; D.start = [...from]; D.path = [...from]; D.clean = 0; D.moves = 0; D.seq++;
+  $('dMsg').textContent = ''; $('dStage').textContent = '…';
   $('oPanel').hidden = true; $('dPanel').hidden = false;
   drillStep();
 }
 function drillExit() {
-  D.on = false; D.seq++;
+  D.on = false; D.seq++; D.due = false; D.card = null;
   $('oPanel').hidden = false; $('dPanel').hidden = true;
   loadOpening();
 }
@@ -217,8 +354,8 @@ async function drillStep() {
   if (ch.turn() === myColor()) {
     const r = await api(`/api/drill/rep?${q}`);
     if (seq !== D.seq) return;
-    if (!r.rep) return drillEnd('Tu nie masz jeszcze swojej teorii (za mało partii z tej pozycji).');
-    return drillWait();
+    if (!r.rep) return drillEnd('Tu kończy się przygotowanie: brak Twoich partii, a ruchów Stockfisha było już dość.');
+    return drillWait(r.source);
   }
   $('dStage').textContent = 'Ruch rywala…'; drillBoard(D.path[D.path.length - 1], false);
   const [o] = await Promise.all([api(`/api/drill/opp?${q}`), new Promise(r => setTimeout(r, 450))]);
@@ -228,11 +365,12 @@ async function drillStep() {
     $('dMsg').innerHTML = `Rywal: <b>${esc(o.san)}</b> <span class="muted small">(${esc(o.source)})</span>` + (o.opening ? `<br><span class="muted small">${esc(o.opening)}</span>` : '');
   }
   if (o.end) return drillEnd(o.end + (o.suggest_san ? ` Stockfish poleca tu <b>${esc(o.suggest_san)}</b>.` : ''), true);
-  drillWait();
+  drillWait(o.rep_source);
 }
-function drillWait() {
+function drillWait(source) {
   D.first = true; D.busy = false;
-  $('dStage').textContent = 'Twój ruch'; $('dShow').hidden = false;
+  $('dStage').textContent = source === 'engine' ? 'Twój ruch (nowa teoria)' : 'Twój ruch'; $('dShow').hidden = false;
+  if (source === 'engine') $('dMsg').innerHTML += '<br><span class="small">Tu kończą się Twoje partie: znajdź ruch Stockfisha albo kliknij „Pokaż ruch” i zapamiętaj go.</span>';
   drillBoard(D.path[D.path.length - 1], true);
 }
 async function drillAnswer(uci) {
@@ -246,23 +384,29 @@ async function onDrillMove(orig, dest) {
   if (D.busy) return;
   const ch = chessAt(D.path), uci = orig + dest + promoFor(ch, orig, dest);
   $('dMsg').textContent = 'Sprawdzam…';
+  const counted = D.first;
   const r = await drillAnswer(uci);
   if (!r) return;
-  const fix = r.fix ? `<br><span class="small">Uwaga: w partiach grałeś tu <b>${esc(r.was_san)}</b> (ocena ${fmtEval(r.was_delta)}). To poprawka Stockfisha.</span>` : '';
+  let planMsg = '';
+  if (counted && r.result !== 'invalid' && planMode && T) { T.done.openings++; if (T.done.openings === T.goal.openings) planMsg = planDoneMsg('debiutów'); }
+  const at = D.path.join(' ');
+  const fix = r.fix ? `<br><span class="small">Uwaga: w partiach grałeś tu <b>${esc(r.was_san)}</b> (ocena ${fmtEval(r.was_delta)}). To poprawka Stockfisha.</span> ${keepBtn(at, r)}` : '';
   if (r.result === 'ok') {
     D.moves++; if (D.first) D.clean++;
     D.path.push(uci);
     $('dStage').textContent = 'Dobrze!'; $('dShow').hidden = true;
-    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>${fix}`;
+    $('dMsg').innerHTML = `<b class="ok">✓ ${esc(r.san)}</b>` + (r.source === 'engine' ? ' <span class="small muted">(ruch Stockfisha, nowa teoria)</span>' : '') + fix + planMsg;
     drillBoard(uci, false); drillLine();
     const seq = D.seq;
-    setTimeout(() => { if (seq === D.seq) drillStep(); }, r.fix ? 1600 : 500);
+    if (planMsg && planNext() !== 'debiuty') return drillEnd('', true);  // plan step done: stop here, Max moves on
+    setTimeout(() => { if (seq === D.seq) (D.due ? dueNext() : drillStep()); }, r.fix ? 2500 : D.due ? 900 : 500);
     return;
   }
   D.first = false; D.busy = false;
   if (r.result === 'alt') $('dMsg').innerHTML = `<b>${esc(r.san)}</b> też jest dobre, ale to nie Twój ruch w tej pozycji. Spróbuj swojego.`;
   else if (r.result === 'wrong') $('dMsg').innerHTML = `<b class="bad">✗ ${esc(r.san)}</b>: ocena spada o ${(r.loss / 100).toFixed(1)}` + (r.punish_san ? `, rywal odpowiada <b>${esc(r.punish_san)}</b>` : '') + '. Spróbuj jeszcze raz.';
   else $('dMsg').textContent = 'Nie udało się sprawdzić ruchu.';
+  if (planMsg) $('dMsg').innerHTML += planMsg;
   drillBoard(D.path[D.path.length - 1], true);
 }
 $('dShow').onclick = async () => {
@@ -270,8 +414,8 @@ $('dShow').onclick = async () => {
   const r = await drillAnswer('');
   if (!r || !r.expected_uci) return;
   D.first = false; D.busy = false;
-  const fix = r.fix ? ` W partiach grałeś <b>${esc(r.was_san)}</b> (${fmtEval(r.was_delta)}), to poprawka Stockfisha.` : '';
-  $('dMsg').innerHTML = `Twój ruch: <b>${esc(r.expected_san)}</b>. Zagraj go.${fix}`;
+  const fix = r.fix ? ` W partiach grałeś <b>${esc(r.was_san)}</b> (${fmtEval(r.was_delta)}), to poprawka Stockfisha. ${keepBtn(D.path.join(' '), r)}` : '';
+  $('dMsg').innerHTML = `Twój ruch: <b>${esc(r.expected_san)}</b>. Zagraj go.${r.source === 'engine' ? ' <span class="small muted">(ruch Stockfisha, nowa teoria)</span>' : ''}${fix}`;
   O.cg.setAutoShapes([{ orig: r.expected_uci.slice(0, 2), dest: r.expected_uci.slice(2, 4), brush: 'green' }]);
 };
 function drillEnd(text, keepMsg) {
@@ -281,8 +425,17 @@ function drillEnd(text, keepMsg) {
   const score = D.moves ? `<br><b>${D.clean}/${D.moves}</b> ruchów bez błędu.` : '';
   $('dMsg').innerHTML = (keepMsg ? $('dMsg').innerHTML + '<br>' : '') + text + score;
 }
-$('oDrill').onclick = () => drillStart(O.path);
-$('dAgain').onclick = () => drillStart(D.start);
+// "I keep my move": Max's choice beats Stockfish's repair in this position from now on
+const keepBtn = (path, r) => `<button class="linkish" data-keep="${esc(path)}" data-uci="${esc(r.was_uci || '')}">Zostaję przy ${esc(r.was_san)}</button>`;
+$('dMsg').onclick = async e => {
+  const b = e.target.closest('[data-keep]'); if (!b || !b.dataset.uci) return;
+  await api('/api/openings/choice', { color: O.color, path: b.dataset.keep, uci: b.dataset.uci });
+  b.outerHTML = `<b>Zapisane: tu trenujesz ${esc(b.textContent.replace('Zostaję przy ', ''))}.</b>`;
+  if (D.path.join(' ') === b.dataset.keep && !D.busy) drillStep();  // still on that position: ask for the kept move
+};
+$('oDrill').onclick = () => { D.due = false; D.card = null; drillStart(O.path); };
+$('oDueBtn').onclick = () => dueNext();
+$('dAgain').onclick = () => D.due ? dueNext() : drillStart(D.start);
 $('dExit').onclick = drillExit;
 
 /* ---------------- puzzles ---------------- */
@@ -774,8 +927,51 @@ function renderPList() {
   document.querySelectorAll('#pTable tr.click').forEach(tr => tr.onclick = () => { P.openId = tr.dataset.id; location.hash = 'zadania'; });
 }
 $('fStatus').onchange = renderPList; $('fMotif').onchange = renderPList;
+/* clock insights */
+let CL = null, clSpeed = null;
+const SPEED_PL = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid' };
+async function loadClock() {
+  CL = await api('/api/clock');
+  const sp = CL.speeds;
+  if (!sp.length) {
+    $('clIntro').textContent = CL.pending ? `Analiza zegara trwa w tle (zostało ${CL.pending} partii). Wróć tu za chwilę.` : 'Brak partii z zapisanym zegarem.';
+    $('clSpeed').innerHTML = $('clKpis').innerHTML = $('clBuckets').innerHTML = $('clMoments').innerHTML = ''; return;
+  }
+  if (!sp.find(s => s.speed === clSpeed)) clSpeed = sp.reduce((a, b) => b.games > a.games ? b : a).speed;
+  $('clSpeed').innerHTML = sp.map(s => `<button data-s="${s.speed}" class="${s.speed === clSpeed ? 'on' : ''}">${SPEED_PL[s.speed]}</button>`).join('');
+  $('clSpeed').querySelectorAll('button').forEach(b => b.onclick = () => { clSpeed = b.dataset.s; loadClockRender(); });
+  loadClockRender();
+}
+function loadClockRender() {
+  const s = CL.speeds.find(x => x.speed === clSpeed), L = CL.limits;
+  $('clSpeed').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === clSpeed));
+  $('clIntro').textContent = `${s.games} partii z zegarem.` + (CL.pending ? ` Jeszcze ${CL.pending} w analizie.` : '') +
+    ` Krytyczna pozycja: najlepszy ruch daje o ≥${L.critical} pkt proc. więcej niż drugi. Prosta: kilka ruchów jest prawie równie dobrych.`;
+  const pc = v => v == null ? '–' : `${Math.round(v)}%`;
+  const fastTxt = s.crit_fast_n + s.crit_slow_n ? `Błąd w ${pc(s.crit_fast_err)} szybkich ruchów, a gdy pomyślałeś dłużej, w ${pc(s.crit_slow_err)}.` : 'Za mało danych.';
+  $('clKpis').innerHTML = `
+    <div class="card"><h3>Szybko w krytycznej pozycji</h3><p class="num">${pc(s.crit_fast_share)}</p><p class="muted small">ruchów w pozycjach z jednym dobrym ruchem zagranych bez namysłu, mimo że miałeś ≥15 s. ${fastTxt}</p></div>
+    <div class="card"><h3>Długi namysł w prostej pozycji</h3><p class="num">${s.long_per10}</p><p class="muted small">razy na 10 partii · średnio ${s.long_sec_per_game} s na partię spalone tam, gdzie wiele ruchów było dobrych</p></div>
+    <div class="card"><h3>Przegrane na czas z wygranej</h3><p class="num">${s.lost_time_winning}/${s.losses_time}</p><p class="muted small">przegranych na czas, w których miałeś ≥80% szans` + (s.lw_clock != null ? `. Gdy zdobyłeś przewagę, miałeś zwykle ${s.lw_clock} s, a rywal ${s.lw_opp_clock} s` : '') + `.</p></div>
+    <div class="card"><h3>Wymiany figur przy przewadze</h3><p class="num">${s.trades_won ?? '–'} / ${s.trades_lost ?? '–'}</p><p class="muted small">średnio w 10 ruchach po zdobyciu przewagi: partie wygrane (${s.n_won}) / niewygrane (${s.n_lost}). Gdy wygrywasz, wymieniaj figury: mniej materiału to mniej okazji do błędu przy braku czasu.</p></div>`;
+  $('clBuckets').innerHTML = '<tr><th>Czas na zegarze</th><th class="n">ruchy</th><th class="n">blundery</th><th class="n">odsetek</th></tr>' +
+    s.buckets.map(b => `<tr><td>${b.label}</td><td class="n">${b.moves}</td><td class="n">${b.blunders}</td><td class="n">${b.rate == null ? '–' : b.rate.toFixed(1) + '%'}</td></tr>`).join('');
+  const ms = CL.moments.filter(m => tcSpeed(m.tc) === clSpeed);
+  $('clMoments').innerHTML = ms.length ? '<tr><th>Partia</th><th>Ruch</th><th>Co się stało</th><th class="n">namysł</th><th class="n">zegar</th></tr>' + ms.map((m, i) =>
+    `<tr class="click" data-i="${CL.moments.indexOf(m)}"><td>${dateOf(m.end_time)} · ${esc(m.opp_name || '')}</td><td>${m.move_no}. ${esc(m.played_san)}</td><td>${m.kind === 'fast'
+      ? `<span class="pill" style="background:var(--bad)">za szybko</span> jedyny dobry ruch: ${esc(m.best_san || '?')}, spadek o ${Math.round(m.drop)} pkt proc.`
+      : `<span class="pill" style="background:#e8a317">za długo</span> prosta pozycja, wiele ruchów było dobrych`}</td><td class="n">${m.spent.toFixed(1)} s</td><td class="n">${m.left} s</td></tr>`).join('')
+    : '<tr><td class="muted">Brak takich momentów w tym tempie.</td></tr>';
+  document.querySelectorAll('#clMoments tr.click').forEach(tr => tr.onclick = () => {
+    const m = CL.moments[+tr.dataset.i];
+    startGame({ fen: m.fen, free: true, title: `Ruch ${m.move_no} z partii z ${m.opp_name || 'rywalem'}`,
+      meta: (m.kind === 'fast' ? `W partii zagrałeś ${m.played_san} w ${m.spent.toFixed(1)} s. Tym razem pomyśl: tu jest tylko jeden dobry ruch.` : `W partii myślałeś tu ${m.spent.toFixed(1)} s. Spróbuj zagrać szybciej: kilka ruchów jest prawie równie dobrych.`) + ' Wynik się nie zapisuje.' });
+    location.hash = 'dogrywka';
+  });
+}
+const tcSpeed = tc => { const [b, i] = String(tc || '').split('+').map(Number); const t = (b || 0) + 40 * (i || 0); return t < 180 ? 'bullet' : t < 600 ? 'blitz' : 'rapid'; };
 async function loadStats() {
-  loadTracker();
+  loadTracker(); loadClock();
   const s = await api('/api/stats'); const w = s.weeks;
   const labels = w.map(x => x.week.slice(5));
   const last4 = w.slice(-4), prev4 = w.slice(-8, -4);
@@ -790,6 +986,133 @@ async function loadStats() {
   line($('ch1'), [{ values: w.map(x => x.bpg), color: 'var(--acc)' }], { labels, min: 0 });
   line($('ch2'), [{ values: w.map(x => x.lw_share), color: 'var(--bad)' }], { labels, min: 0, unit: '%' });
   line($('ch3'), [{ values: w.map(x => x.bullet), color: 'var(--acc)' }, { values: w.map(x => x.blitz), color: '#3b82c4' }], { labels });
+}
+
+/* ---------------- opening tutorial ---------------- */
+// Learn mode: step through the line with notes. Practice mode: the app plays the opponent, Max plays his side from memory.
+const L = { data: null, open: null, line: null, ply: 0, mode: 'learn', mistakes: 0, busy: false, shapes: [] };
+L.cg = Chessground($('lBoard'), { movable: { free: false, showDests: true }, animation: { duration: 220 } });
+const LST = { new: ['Nowa', '#c9c2b2'], learning: ['W nauce', '#e8a317'], solid: ['Utrwalona', '#5fa777'], mastered: ['Opanowana', '#1f4d36'] };
+async function loadLessons() {
+  L.data = await api('/api/lessons');
+  const group = (c, title) => `<h3 class="lgrp">${title}</h3>` + L.data.filter(o => o.color === c).map(o => `
+    <div class="lop"><h3>${esc(o.name)}</h3><p class="muted small">${esc(o.intro)}</p>
+      <div class="llines">${o.lines.map(l => `<button class="lline" data-id="${esc(l.id)}"><span>${l.trap ? '⚠ ' : ''}${esc(l.name)}</span><span class="pill" style="background:${LST[l.status][1]}">${l.due ? 'do powtórki' : LST[l.status][0]}</span></button>`).join('')}</div>
+      ${o.sources.length ? `<p class="small src">Do poczytania: ${o.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join(' · ')}</p>` : ''}
+    </div>`).join('');
+  $('lOpenings').innerHTML = group('b', 'Czarnymi') + group('w', 'Białymi');
+  document.querySelectorAll('.lline').forEach(b => b.onclick = () => openLesson(b.dataset.id));
+  if (!L.line) L.cg.set({ fen: 'start', orientation: 'white', movable: { color: undefined } });
+}
+function openLesson(id) {
+  for (const o of L.data) for (const l of o.lines) if (l.id === id) { L.open = o; L.line = l; }
+  $('lList').hidden = true; $('lLesson').hidden = false;
+  $('lTag').textContent = (L.line.trap ? 'Pułapka · ' : '') + `${L.open.name} · ${L.open.color === 'w' ? 'białymi' : 'czarnymi'}`;
+  $('lTitle').textContent = L.line.name;
+  $('lStatus').textContent = L.line.seen ? `Przećwiczona ${L.line.seen}×` + (L.line.next ? `, następna powtórka: ${L.line.next}.` : '.') : '';
+  learnMode(0);
+}
+const lMine = i => (i % 2 === 0) === (L.open.color === 'w');  // ply index i (0-based) is the learner's move
+function lBoardAt(n) { const ch = new Chess(); for (const s of L.line.moves.slice(0, n)) ch.move(s); return ch; }
+function lShowEval(n) {
+  const ev = L.line.ev; let cp = n && ev ? ev[n - 1] : 30;
+  if (cp == null) { $('lEval').textContent = ''; return; }
+  if (L.open.color === 'b') cp = -cp;
+  const c = Math.max(-1000, Math.min(1000, cp)), pct = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+  $('lEvalBar').style.width = pct + '%';
+  $('lEval').textContent = Math.abs(cp) >= 9000 ? (cp > 0 ? 'mat' : 'mat dla rywala') : (cp >= 0 ? '+' : '') + (cp / 100).toFixed(1);
+}
+function lCrumbs(upto, cur) {
+  $('lMoves').innerHTML = L.line.moves.slice(0, upto).map((s, i) => (i % 2 === 0 ? `<span class="mn">${i / 2 + 1}.</span>` : '') +
+    `<a href="#" data-i="${i + 1}" class="${i + 1 === cur ? 'cur' : ''}">${esc(s)}</a>`).join(' ');
+  if (L.mode === 'learn') document.querySelectorAll('#lMoves a').forEach(a => a.onclick = e => { e.preventDefault(); learnMode(+a.dataset.i); });
+}
+function lDraw(ch, lastSan) {
+  const h = ch.history({ verbose: true }), last = h[h.length - 1];
+  L.cg.set({ fen: ch.fen(), orientation: L.open.color === 'w' ? 'white' : 'black', turnColor: colorName(ch.turn()), check: ch.inCheck(),
+    lastMove: last ? [last.from, last.to] : undefined, movable: { color: undefined } });
+  $('lLichess').href = 'https://lichess.org/analysis/standard/' + ch.fen().replace(/ /g, '_');
+}
+function learnMode(n) {
+  L.mode = 'learn'; L.ply = Math.max(0, Math.min(n, L.line.moves.length));
+  $('lLearnBtns').hidden = false; $('lPracBtns').hidden = true;
+  const ch = lBoardAt(L.ply); lDraw(ch);
+  // arrow: the next move of the line, green for your move, red-ish for the opponent's
+  const nx = L.line.moves[L.ply];
+  L.shapes = [];
+  if (nx) { const m = new Chess(ch.fen()).move(nx); L.shapes = [{ orig: m.from, dest: m.to, brush: lMine(L.ply) ? 'green' : 'red' }]; }
+  L.cg.setAutoShapes(L.shapes);
+  lCrumbs(L.line.moves.length, L.ply); lShowEval(L.ply);
+  const note = L.line.notes[String(L.ply)];
+  $('lNote').innerHTML = L.ply === 0 ? `Pozycja startowa. ${esc(L.open.intro)}<br><span class="muted small">Strzałka pokazuje następny ruch: zielona = twój, czerwona = rywala.</span>`
+    : `<b>${Math.ceil(L.ply / 2)}${L.ply % 2 ? '.' : '…'} ${esc(L.line.moves[L.ply - 1])}</b> ${note ? esc(note) : ''}` + (L.ply === L.line.moves.length ? '<br><span class="muted small">Koniec linii. Teraz przećwicz ją z pamięci.</span>' : '');
+}
+$('lPrev').onclick = () => learnMode(L.ply - 1);
+$('lNext').onclick = () => learnMode(L.ply + 1);
+$('lBack').onclick = () => { $('lLesson').hidden = true; $('lList').hidden = false; L.cg.setAutoShapes(L.shapes = []); loadLessons(); };
+$('lLearn').onclick = () => learnMode(0);
+document.addEventListener('keydown', e => {
+  if (location.hash !== '#samouczek' || L.mode !== 'learn' || $('lLesson').hidden || /input|select|textarea/i.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') learnMode(L.ply - 1); if (e.key === 'ArrowRight') learnMode(L.ply + 1);
+});
+function practice() {
+  L.mode = 'practice'; L.ply = 0; L.mistakes = 0; L.busy = false; L.ch = new Chess();
+  $('lLearnBtns').hidden = true; $('lPracBtns').hidden = false;
+  L.cg.setAutoShapes(L.shapes = []); lDraw(L.ch); lCrumbs(0); lShowEval(0);
+  $('lNote').textContent = lMine(0) ? 'Twój ruch. Graj linię z pamięci.' : 'Rywal zaczyna…';
+  pracStep();
+}
+$('lPractice').onclick = practice; $('lAgain').onclick = practice;
+function pracStep() {
+  if (L.ply >= L.line.moves.length) return pracEnd();
+  if (!lMine(L.ply)) {  // the app plays the opponent's line move
+    L.busy = true;
+    setTimeout(() => {
+      if (L.mode !== 'practice') return;
+      L.ch.move(L.line.moves[L.ply]); L.ply++; lDraw(L.ch); lCrumbs(L.ply, L.ply); lShowEval(L.ply);
+      const note = L.line.notes[String(L.ply)];
+      if (note) $('lNote').innerHTML = `<span class="muted">${esc(L.line.moves[L.ply - 1])}: ${esc(note)}</span>`;
+      L.busy = false; pracStep();
+    }, 550);
+    return;
+  }
+  L.cg.set({ turnColor: colorName(L.ch.turn()), movable: { color: colorName(L.ch.turn()), dests: dests(L.ch), events: { after: onLessonMove } } });
+}
+async function onLessonMove(orig, dest) {
+  if (L.mode !== 'practice' || L.busy) return;
+  L.busy = true; L.cg.set({ movable: { color: undefined } });
+  const piece = L.ch.get(orig), promo = piece && piece.type === 'p' && (dest[1] === '8' || dest[1] === '1') ? 'q' : '';
+  const want = new Chess(L.ch.fen()).move(L.line.moves[L.ply]);
+  const play = () => { L.ch.move(L.line.moves[L.ply]); L.ply++; lDraw(L.ch); lCrumbs(L.ply, L.ply); lShowEval(L.ply); L.busy = false; pracStep(); };
+  if (want.from === orig && want.to === dest) {
+    $('lNote').innerHTML = '<b class="ok">Dobrze.</b> ' + esc(L.line.notes[String(L.ply + 1)] || '');
+    return play();
+  }
+  $('lNote').textContent = 'Sprawdzam ruch…';
+  const r = await api(`/api/lessons/${encodeURIComponent(L.line.id)}/check`, { ply: L.ply, uci: orig + dest + promo });
+  if (r.result === 'alt') {
+    $('lNote').innerHTML = `<b class="ok">${esc(r.san)} też jest dobre</b> (Stockfish), ale w tej linii gramy <b>${esc(want.san)}</b>.`;
+    L.cg.set({ fen: L.ch.fen() }); setTimeout(play, 1400); return;
+  }
+  L.mistakes++;
+  $('lNote').innerHTML = `<b class="bad">Nie ten ruch.</b> W tej linii: <b>${esc(want.san)}</b>` + (r.punish_san ? `. Po ${esc(r.san)} rywal gra ${esc(r.punish_san)} ${r.loss >= 5000 ? 'i to mat albo przegrana' : `i tracisz ok. ${(r.loss / 100).toFixed(1)} pionka`}.` : '.');
+  L.cg.set({ fen: L.ch.fen() }); L.cg.setAutoShapes([{ orig: want.from, dest: want.to, brush: 'green' }]);
+  setTimeout(() => { L.cg.setAutoShapes([]); play(); }, 1800);
+}
+$('lShow').onclick = () => {
+  if (L.mode !== 'practice' || L.busy || L.ply >= L.line.moves.length || !lMine(L.ply)) return;
+  const m = new Chess(L.ch.fen()).move(L.line.moves[L.ply]); L.mistakes++;
+  L.cg.setAutoShapes([{ orig: m.from, dest: m.to, brush: 'green' }]);
+  $('lNote').innerHTML = `Ruch w tej linii: <b>${esc(m.san)}</b>. Zagraj go.`;
+};
+async function pracEnd() {
+  L.cg.set({ movable: { color: undefined } });
+  const ok = L.mistakes === 0;
+  const r = await api(`/api/lessons/${encodeURIComponent(L.line.id)}/result`, { ok });
+  $('lNote').innerHTML += '<br>' + (ok ? `<b class="ok">Linia zagrana bez błędu!</b> Następna powtórka: ${esc(r.due)}.`
+    : `<b class="bad">Koniec linii, błędy: ${L.mistakes}.</b> Wróci jeszcze dziś. Kliknij „Jeszcze raz”.`);
+  L.line.seen++; L.line.next = r.due;
+  $('lStatus').textContent = `Przećwiczona ${L.line.seen}×, następna powtórka: ${r.due}.`;
 }
 
 /* ---------------- settings ---------------- */
