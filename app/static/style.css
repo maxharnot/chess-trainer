@@ -56,7 +56,7 @@ cg-board square.good{background:rgba(46,139,87,.55)}cg-board square.wrong{backgr
 .motif{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}.motif:hover{border-color:var(--mute)}
 .motif h3{display:flex;justify-content:space-between}.motif .stack{height:12px;margin-top:8px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}
-td.n{text-align:right;font-variant-numeric:tabular-nums}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .plist{max-height:420px;overflow:auto;padding:6px 12px}
 .plist tr.click{cursor:pointer}.plist tr.click:hover td{background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;color:#fff}
