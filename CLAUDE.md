@@ -20,7 +20,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/lessons{,/<id>/check,/<id>/result}, /api/repertoire/{deviations,gaps}, /api/engine/{move,eval}, /api/openings, /api/explorer, /api/drill/{opp,rep,answer,stats}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/lessons{,/<id>/check,/<id>/result}, /api/repertoire/{deviations,gaps}, /api/clock, /api/engine/{move,eval}, /api/openings{,/weak,/games,/choice}, /api/explorer, /api/drill/{opp,rep,answer,stats,due}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -32,7 +32,11 @@ app/explorer.py  Lichess explorer (1200/1400 buckets, bullet+blitz); needs `lich
                  30-day cache in `explorer_cache`, one request at a time, 60 s pause after 429; moves parsed via SAN
 app/drill.py     opening drill: opponent moves weighted by own-games share + Lichess share (due branches ×3),
                  repertoire = most played move (+ moves ≥25%) unless its stored eval drop ≤ -50 cp → Stockfish's move;
-                 other moves checked live (≤30 cp loss = "also good", no SRS change); cards in `opening_cards` (Leitner)
+                 other moves checked live (≤30 cp loss = "also good", no SRS change); cards in `opening_cards` (Leitner);
+                 `repertoire_choice` (★ / "Zostaję przy") overrides both; beyond own games Stockfish's move (1.5M nodes,
+                 cached in `engine_best`) is the "new theory" for up to 3 of Max's moves
+app/gaps.py      weak spots: repairs (≥3 games, drop ≤ -50 cp), coverage (Lichess ≥10% replies Max met ≤1×, fetched in
+                 a background thread), results (eval ≥0 but score ≤40%, one entry per line)
 app/explain.py   Polish explanations from engine lines + board geometry
 app/tracker.py   mastery status (from SRS box), motif classification, calendar, blunder motifs in games before/after training
 app/lessons.py   opening tutorial ("Samouczek"): lines + notes from app/lessons.json (learn mode with arrows, practice from
@@ -41,6 +45,9 @@ app/lessons.py   opening tutorial ("Samouczek"): lines + notes from app/lessons.
 app/repertoire.py deviations (first own move off a tutorial line or the repertoire in recent games, cost = stored eval drop)
                  and gaps (Max-to-move positions with most points lost vs 50%, ≥4 games; usual move vs Stockfish at 600k
                  nodes, cached in `gaps_cache` until the tree changes)
+app/clock.py     clock insights: per own move time spent, clock left and criticality (multipv=2 gap at 20k nodes,
+                 mined last in the background sync, `games.clock_info`); blunder rate by clock, fast moves in critical
+                 positions, long thinks in simple ones, lost-on-time-from-winning, piece trades while winning
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
 app/db.py        schema + additive migrations, settings table
 app/static/      index.html, app.js (chessground + chess.js, vendored), style.css
@@ -48,7 +55,7 @@ app/static/      index.html, app.js (chessground + chess.js, vendored), style.cs
 - Win% formula: lichess `50 + 50*(2/(1+exp(-0.00368208*cp))-1)`, cp clamped to ±1000.
 - SRS: Leitner boxes, intervals 1/3/7/14/30/60 days. Clean solve → box+1; any mistake/hint → box 0, due today.
 - Mastery: new (unseen) → learning → solid (box ≥3) → mastered (box ≥5).
-- Daily goal: puzzles max(5, min/2), threats max(3, min/4) (only from the `threats_since` day on, so older streaks stay valid), 1 conversion if ≥15 min.
+- Daily goal: puzzles max(5, min/2), threats max(3, min/4) (only from the `threats_since` day on, so older streaks stay valid), openings 5 (3 below 20 min) first tries in the drill or tutorial lines (from `openings_since`), 1 conversion if ≥15 min.
 - Threat tasks: step 1 = move the opponent's piece to show the threat, step 2 = own answer. Clean = no wrong try and no "Pokaż". Mined after puzzles in the background sync (`games.threats_mined`), ~1 s per game.
 - Conversion success: mate, or eval ≥ +8 for 3 consecutive user moves; failure: eval < +1.5, draw or flag.
 
