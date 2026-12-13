@@ -2,7 +2,7 @@
 import json, datetime, os, threading, webbrowser
 import chess, chess.engine
 from flask import Flask, jsonify, request, send_from_directory
-from . import db, sync, openings, explorer, drill
+from . import db, sync, openings, explorer, drill, gaps
 from .engine import play_engine, score_cp
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
@@ -114,6 +114,11 @@ def puzzle_history(pid):
 def tracker_api():
     from . import tracker
     return jsonify(tracker.summary())
+
+@app.get("/api/clock")
+def clock_api():
+    from . import clock
+    return jsonify(clock.summary())
 
 @app.post("/api/puzzle/check")
 def puzzle_check():
@@ -295,7 +300,25 @@ def drill_opp():
 @app.get("/api/drill/rep")
 def drill_rep():
     rep = drill.repertoire(_cp(), " ".join(request.args.get("path", "").split()))
-    return jsonify(rep=rep is not None)
+    return jsonify(rep=rep is not None, source=rep and rep["source"])
+
+@app.post("/api/openings/choice")
+def opening_choice():
+    j = request.json
+    try:
+        san = drill.set_choice(_cp(), " ".join(j.get("path", "").split()), j.get("uci"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(san=san)
+
+@app.get("/api/openings/weak")
+def opening_weak():
+    return jsonify(gaps.weak_spots(_cp()))
+
+@app.get("/api/openings/games")
+def opening_games():
+    sp = request.args.get("speed", "")
+    return jsonify(openings.games_at(_cp(), " ".join(request.args.get("path", "").split()), sp if sp in ("bullet", "blitz", "rapid") else ""))
 
 @app.post("/api/drill/answer")
 def drill_answer():
@@ -330,6 +353,23 @@ def drill_due():
                   ORDER BY box ASC, COALESCE(last_ts,'') ASC LIMIT 1""", (db.today(), request.args.get("skip", "")))
     n = db.one("SELECT COUNT(*) n FROM opening_cards WHERE due<=?", (db.today(),))["n"]
     return jsonify(card=c, due=n)
+
+# ---------- opening tutorial ----------
+@app.get("/api/lessons")
+def lessons_list():
+    from . import lessons
+    return jsonify(lessons.overview())
+
+@app.post("/api/lessons/<lid>/check")
+def lessons_check(lid):
+    from . import lessons
+    j = request.json
+    return jsonify(lessons.check(lid, int(j.get("ply", 0)), j.get("uci", "")))
+
+@app.post("/api/lessons/<lid>/result")
+def lessons_result(lid):
+    from . import lessons
+    return jsonify(lessons.result(lid, bool(request.json.get("ok")), INTERVALS, add_days, now))
 
 @app.get("/api/drill/stats")
 def drill_stats():
