@@ -21,7 +21,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/plan/{next,<id>/check,<id>/answer}, /api/lessons{,/<id>/check,/<id>/result}, /api/endgames{,/<id>/result}, /api/repertoire/{deviations,gaps}, /api/clock, /api/engine/{move,eval}, /api/openings{,/weak,/games,/choice}, /api/explorer, /api/drill/{opp,rep,answer,stats,due}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/plan/{next,<id>/check,<id>/answer}, /api/lessons{,/<id>/check,/<id>/result}, /api/endgames{,/<id>/result}, /api/repertoire/{deviations,gaps}, /api/clock, /api/opponent/{fetch,summary,tree,last}, /api/engine/{move,eval}, /api/openings{,/weak,/games,/choice}, /api/explorer, /api/drill/{opp,rep,answer,stats,due}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -55,6 +55,9 @@ app/repertoire.py deviations (first own move off a tutorial line or the repertoi
 app/clock.py     clock insights: per own move time spent, clock left and criticality (multipv=2 gap at 20k nodes,
                  mined last in the background sync, `games.clock_info`); blunder rate by clock, fast moves in critical
                  positions, long thinks in simple ones, lost-on-time-from-winning, piece trades while winning
+app/opponent.py  opponent preparation ("Rywal"): a chess.com player's public games (6 months, first 20 plies as SAN in
+                 `opp_games`, refetched once a day), head-to-head vs Max, his opening tree per colour, and the likely line
+                 (his most played move vs Max's repertoire move). Statistics only, no engine.
 app/engine.py    two Stockfish processes: play_engine (interactive) and bg_engine (analysis, 1 thread)
 app/db.py        schema + additive migrations, settings table
 app/static/      index.html, app.js (chessground + chess.js, vendored), style.css

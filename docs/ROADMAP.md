@@ -25,6 +25,7 @@ Stockfish 17.1, ~40k nodes per position, ~62k own moves.
 
 - Middlegame plans ("Plany"): quiet positions from Max's games where a non-tactical move cost 0.3–1.5 pawns; pick a move, Stockfish judges it (within 0.3 of the best = good), then shows its top 3 and plays its main line as the plan. Targets the finding that 2/3 of decisive errors happen in the middlegame.
 - Endgame trainer ("Końcówki"): mates (Q, R, two bishops, B+N), pawn endings (square, opposition, Réti), Lucena, Philidor, Q vs pawn on the 7th, plus low-material won positions from Max's games; played against full-strength Stockfish, judged by its eval, with SRS.
+- Opponent preparation ("Rywal"): fetch any chess.com player's public games, head-to-head results, his opening tree per colour, and the line most likely to appear against Max's repertoire.
 
 ## Next (in priority order)
 

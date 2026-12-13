@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS plans(
 );
 CREATE TABLE IF NOT EXISTS engine_best(key TEXT PRIMARY KEY, uci TEXT, san TEXT, cp INTEGER, nodes INTEGER);
 CREATE TABLE IF NOT EXISTS repertoire_choice(color TEXT, path TEXT, uci TEXT, san TEXT, PRIMARY KEY(color, path));
+CREATE TABLE IF NOT EXISTS opp_games(
+  id TEXT PRIMARY KEY, opp TEXT, link TEXT, end_time INTEGER, tc TEXT, white TEXT, black TEXT, result TEXT, sans TEXT
+);
+CREATE INDEX IF NOT EXISTS opp_games_opp ON opp_games(opp);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS ratings(day TEXT, tc TEXT, rating INTEGER, PRIMARY KEY(day, tc));
 """

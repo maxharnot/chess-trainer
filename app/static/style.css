@@ -92,3 +92,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .odet{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.odet summary{cursor:pointer;font-weight:700}
 .gap{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;cursor:pointer}.gap:hover{border-color:var(--mute)}.gap .row{margin-top:0}
 .odet .otree td{white-space:normal}
+.rl{color:var(--ink);text-decoration:none}.rl .his{font-weight:700}.rl .mine{color:var(--mute)}
+#rForm input{flex:1;min-width:0}
+.h2h td{padding:5px 6px}

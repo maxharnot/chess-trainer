@@ -21,6 +21,7 @@
     <a href="#debiuty" data-v="debiuty">Debiuty</a>
     <a href="#samouczek" data-v="samouczek">Samouczek</a>
     <a href="#koncowki" data-v="koncowki">Końcówki</a>
+    <a href="#rywal" data-v="rywal">Rywal</a>
     <a href="#postepy" data-v="postepy">Postępy</a>
     <a href="#ustawienia" data-v="ustawienia">Ustawienia</a>
   </nav>
@@ -200,6 +201,28 @@
         </div>
         <p class="small"><a id="lLichess" target="_blank" rel="noopener">Otwórz tę pozycję w Lichess (analiza i baza partii)</a></p>
         <p class="muted small" id="lStatus"></p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- RYWAL -->
+<section id="v-rywal" class="view" hidden>
+  <div class="play">
+    <div class="boardwrap"><div id="rBoard" class="cg-wrap"></div></div>
+    <aside class="panel">
+      <h2>Przygotowanie do rywala</h2>
+      <form id="rForm" class="row wrap"><input type="text" id="rUser" placeholder="nick na chess.com" autocomplete="off" aria-label="Nick rywala"><button class="primary" type="submit">Pobierz partie</button></form>
+      <p class="muted small" id="rMsg">Publiczne partie z ostatnich 6 miesięcy. Pokazuje, co rywal gra i jak mu idzie. To tylko statystyki: ocenę pozycji sprawdzisz w Debiutach albo w Lichess.</p>
+      <div id="rSum"></div>
+      <div id="rTree" hidden>
+        <div class="row between wrap">
+          <div class="seg" role="group" aria-label="Kolor rywala"><button id="rW" class="on">On białymi</button><button id="rB">On czarnymi</button></div>
+          <button id="rBack">← Cofnij</button>
+        </div>
+        <div class="crumbs" id="rCrumbs"></div>
+        <p class="osum" id="rInfo"></p>
+        <table class="otree"><thead><tr><th>Ruch</th><th class="n">Partie</th><th class="n">Udział</th><th class="n">Jego wynik</th></tr></thead><tbody id="rRows"></tbody></table>
       </div>
     </aside>
   </div>
