@@ -354,6 +354,17 @@ def drill_due():
     n = db.one("SELECT COUNT(*) n FROM opening_cards WHERE due<=?", (db.today(),))["n"]
     return jsonify(card=c, due=n)
 
+# ---------- repertoire deviations and gaps ----------
+@app.get("/api/repertoire/deviations")
+def rep_deviations():
+    from . import repertoire
+    return jsonify(repertoire.deviations(request.args.get("color"), int(request.args.get("limit", 30))))
+
+@app.get("/api/repertoire/gaps")
+def rep_gaps():
+    from . import repertoire
+    return jsonify(repertoire.gaps("b" if request.args.get("color") == "b" else "w"))
+
 # ---------- opening tutorial ----------
 @app.get("/api/lessons")
 def lessons_list():

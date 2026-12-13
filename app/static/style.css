@@ -87,3 +87,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .star{min-height:0;padding:0 4px;border:0;background:none;font-size:18px;line-height:1;color:var(--mute)}.star.on{color:var(--acc)}
 #oGames{margin:10px 0}#oGames summary{cursor:pointer;color:var(--mute)}
 #wPanel h3{margin:22px 0 4px}.wk{padding:10px 0;border-bottom:1px solid var(--line)}.wk .row{margin-top:6px}.wk button{min-height:34px;font-size:14px}.wl{color:var(--mute)}
+
+.odet{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.odet summary{cursor:pointer;font-weight:700}
+.gap{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;cursor:pointer}.gap:hover{border-color:var(--mute)}.gap .row{margin-top:0}
+.odet .otree td{white-space:normal}

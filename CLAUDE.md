@@ -20,7 +20,7 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 ```
 app/server.py    Flask routes: /api/today, /api/puzzle/{next,<id>,<id>/answer,<id>/history,check},
                  /api/threat/{next,<id>,<id>/answer,<id>/history,check},
-                 /api/conversion/{next,<id>/result}, /api/lessons{,/<id>/check,/<id>/result}, /api/clock, /api/engine/{move,eval}, /api/openings{,/weak,/games,/choice}, /api/explorer, /api/drill/{opp,rep,answer,stats,due}, /api/stats, /api/tracker, /api/sync, /api/settings
+                 /api/conversion/{next,<id>/result}, /api/lessons{,/<id>/check,/<id>/result}, /api/repertoire/{deviations,gaps}, /api/clock, /api/engine/{move,eval}, /api/openings{,/weak,/games,/choice}, /api/explorer, /api/drill/{opp,rep,answer,stats,due}, /api/stats, /api/tracker, /api/sync, /api/settings
 app/sync.py      chess.com fetch → per-ply Stockfish evals (40k nodes) → mining:
                  puzzles (own blunders = drop ≥30 win%; unpunished opponent blunders), verified by multipv=2 at 800k nodes,
                  extend_line() builds multi-move combinations; conversions = won positions (≥85%) that were lost/drawn
@@ -42,6 +42,9 @@ app/tracker.py   mastery status (from SRS box), motif classification, calendar, 
 app/lessons.py   opening tutorial ("Samouczek"): lines + notes from app/lessons.json (learn mode with arrows, practice from
                  memory, live Stockfish check of other moves, per-line Leitner SRS in `lesson_progress`);
                  tools/verify_lessons.py checks every line with Stockfish (+ --lichess: popularity at 1600–2000)
+app/repertoire.py deviations (first own move off a tutorial line or the repertoire in recent games, cost = stored eval drop)
+                 and gaps (Max-to-move positions with most points lost vs 50%, ≥4 games; usual move vs Stockfish at 600k
+                 nodes, cached in `gaps_cache` until the tree changes)
 app/clock.py     clock insights: per own move time spent, clock left and criticality (multipv=2 gap at 20k nodes,
                  mined last in the background sync, `games.clock_info`); blunder rate by clock, fast moves in critical
                  positions, long thinks in simple ones, lost-on-time-from-winning, piece trades while winning
