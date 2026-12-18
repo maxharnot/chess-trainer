@@ -48,6 +48,6 @@ if [ ! -x engine/stockfish ]; then
   fi
 fi
 
-# 4) Start (przeglądarka otworzy się sama: http://localhost:5173)
+# 4) Start (przeglądarka otworzy się sama: http://localhost:5317)
 echo "Startuję. Zamknij to okno, żeby wyłączyć trenera."
 python -m app.server

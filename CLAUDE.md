@@ -11,10 +11,10 @@ Personal chess improvement app for Max Harnot (chess.com: `maxharnot`). Local ma
 - `data/*.sqlite` holds Max's games and training history – never commit it, never delete or reset it. Schema changes must be additive migrations in `db.init()` (see the `ALTER TABLE` pattern).
 
 ## Run / test
-- Run: `./start.command` (creates `.venv`, installs deps, downloads Stockfish to `engine/`, serves http://localhost:5173 and syncs chess.com in the background).
+- Run: `./start.command` (creates `.venv`, installs deps, downloads Stockfish to `engine/`, serves http://localhost:5317 (override with `PORT=`) and syncs chess.com in the background).
 - Dev run without sync/browser: `NO_SYNC=1 NO_BROWSER=1 .venv/bin/python -m app.server`
 - Test against a **copy** of the DB: `TRAINER_DB=/tmp/test.sqlite …` (copy `data/trainer.sqlite*` first, including `-wal`).
-- Only one server may run on port 5173; the server exits if the port is taken. After backend changes the server must be restarted, after frontend-only changes a page reload is enough.
+- Only one server may run on port 5317; the server exits if the port is taken. After backend changes the server must be restarted, after frontend-only changes a page reload is enough.
 - Check UI changes in a real browser (Playwright is fine): solve a puzzle, play a conversion, open Postępy. Watch for JS console errors.
 
 ## Architecture
