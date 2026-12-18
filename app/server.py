@@ -1,4 +1,4 @@
-"""Local web server: http://localhost:5173"""
+"""Local web server: http://localhost:5317"""
 import json, datetime, os, threading, webbrowser
 import chess, chess.engine
 from flask import Flask, jsonify, request, send_from_directory
@@ -473,16 +473,30 @@ def settings():
     out["lichess_token_set"] = bool(explorer.token())  # the token itself never goes back to the page
     return jsonify(out)
 
+DEFAULT_PORT = 5317  # not 5173: that is Vite's default and clashed with another local project
+
 def port_in_use(port):
     import socket
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
+def is_trainer(port):
+    """Whether the program on the port is this app (answers /api/today with our JSON)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/today", timeout=2) as r:
+            return "goal" in json.loads(r.read())
+    except Exception:
+        return False
+
 def main():
-    port = int(os.environ.get("PORT", 5173))
+    port = int(os.environ.get("PORT", DEFAULT_PORT))
     if port_in_use(port):
-        print(f"Trener już działa (port {port}) – prawdopodobnie w innym oknie Terminala.")
-        print("Zamknij tamto okno (albo: lsof -ti:%d | xargs kill) i uruchom start.command ponownie." % port)
+        if is_trainer(port):
+            print(f"Trener już działa (port {port}) – prawdopodobnie w innym oknie Terminala.")
+            print("Zamknij tamto okno (albo: lsof -ti:%d | xargs kill) i uruchom start.command ponownie." % port)
+        else:
+            print(f"Port {port} zajmuje inny program. Zamknij go albo uruchom trenera na innym porcie, np.: PORT=5318 ./start.command")
         raise SystemExit(1)
     db.init()
     if os.environ.get("NO_SYNC") != "1":

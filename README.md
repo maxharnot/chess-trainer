@@ -19,7 +19,7 @@ The idea: instead of generic puzzles, find the exact mistakes you keep making (h
 ## Running it (macOS)
 1. Double-click `start.command` (first time: right-click → Open).
 2. The first run creates a virtual environment, installs dependencies and downloads Stockfish 17.1 for your CPU (Apple Silicon / Intel AVX2 / Intel SSE4.1).
-3. The app opens at http://localhost:5173. Closing the Terminal window stops it.
+3. The app opens at http://localhost:5317 (another port: `PORT=5318 ./start.command`). Closing the Terminal window stops it.
 
 Your data lives locally in `data/trainer.sqlite` and is not part of the repository. With an empty database the app imports the last 12 months of games; analysing ~2000 games takes a few hours in the background, and puzzles appear gradually.
 
